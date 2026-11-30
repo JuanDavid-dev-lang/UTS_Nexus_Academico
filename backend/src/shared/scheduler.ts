@@ -13,6 +13,7 @@ import { escanearPatronesDeAsistencia } from '../modules/attendance/attendance-p
 import { recordarSeguimientosPendientes } from '../modules/analytics/seguimiento-reminder.service.js';
 import { repartirAvisosPendientes } from '../modules/announcements/announcement-notify.service.js';
 import { ejecutarTarea } from './job-run.js';
+import { periodoActual } from '../modules/periods/period.service.js';
 import { configurado as uniplannerConfigurado } from './uniplanner.js';
 import {
   procesarSesionesAbiertas,
@@ -176,7 +177,9 @@ export function startAttendancePatternScanner() {
 
   const run = async () => {
     const resultado = await ejecutarTarea('attendance-patterns', async () => {
-      const salida = await escanearPatronesDeAsistencia();
+      // Solo el semestre vigente, por lo mismo que el escaneo de riesgo: sin
+      // filtro la agregación recorría toda la asistencia de la historia.
+      const salida = await escanearPatronesDeAsistencia({ period: (await periodoActual()).period });
       return { ...salida };
     });
     if (resultado && Number(resultado.casosAbiertos) + Number(resultado.casosActualizados) > 0) {
@@ -370,7 +373,10 @@ export function startScheduler() {
   // ejecutó la tarea y contestaría "nunca" sobre algo que sí corrió.
   const run = async () => {
     const result = await ejecutarTarea('risk-scan', async () => {
-      const salida = await generateRiskNotifications();
+      // Solo el semestre vigente: sin periodo, cada pasada agregaba la base
+      // entera —todos los semestres de todas las universidades— para volver a
+      // avisar de semestres ya cerrados.
+      const salida = await generateRiskNotifications({ period: (await periodoActual()).period });
       return {
         enRiesgo: salida.enRiesgo,
         notificaciones: salida.notificaciones,

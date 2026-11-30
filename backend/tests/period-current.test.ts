@@ -5,6 +5,7 @@ import {
   periodoDeCalendario,
   periodoVigente,
   rangoDePeriodoValido,
+  soloDelPeriodoMasReciente,
 } from '../src/domains/periods/period-current.js';
 
 /**
@@ -119,5 +120,16 @@ describe('rangoDePeriodoValido', () => {
     expect(rangoDePeriodoValido({ period: '2026-2', startsOn: '2026-08-10', endsOn: '2026-12-17' })).toBe(true);
     expect(rangoDePeriodoValido({ period: '2026-2', startsOn: '2026-12-18', endsOn: '2026-12-17' })).toBe(false);
     expect(rangoDePeriodoValido({ period: '2026-2', startsOn: '2026-12-25' })).toBe(false);
+  });
+});
+
+describe('soloDelPeriodoMasReciente', () => {
+  it('se queda con el semestre más reciente que tiene datos', () => {
+    const registros = [{ period: '2025-2', n: 1 }, { period: '2026-1', n: 2 }, { period: '2026-1', n: 3 }];
+    expect(soloDelPeriodoMasReciente(registros).map((r) => r.n)).toEqual([2, 3]);
+  });
+
+  it('sin registros devuelve una lista vacía', () => {
+    expect(soloDelPeriodoMasReciente([])).toEqual([]);
   });
 });
