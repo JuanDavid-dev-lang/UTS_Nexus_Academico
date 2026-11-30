@@ -6,7 +6,7 @@ import '../../core/data/providers.dart';
 /// Providers de notas.
 
 final consolidatedProvider =
-    FutureProvider.family<List<ConsolidatedRow>, String?>((ref, subjectId) {
+    FutureProvider.family<Consolidado, String?>((ref, subjectId) {
   final period = ref.watch(selectedPeriodProvider);
   return ref
       .watch(academicRepositoryProvider)

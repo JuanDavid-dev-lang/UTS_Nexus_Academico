@@ -110,7 +110,7 @@ class _EditProfileSheetState extends ConsumerState<_EditProfileSheet> {
     final perfil = ref.watch(miPerfilProvider);
     final muted = context.palette.muted;
     final primary = Theme.of(context).colorScheme.primary;
-    final user = ref.watch(authControllerProvider).user;
+    final user = ref.watch(authControllerProvider.select((s) => s.user));
 
     return Padding(
       padding: EdgeInsets.only(

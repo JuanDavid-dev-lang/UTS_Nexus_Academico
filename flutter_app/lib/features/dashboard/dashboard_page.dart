@@ -41,7 +41,7 @@ class DashboardPage extends ConsumerWidget {
     final dashboard = ref.watch(dashboardProvider);
     final risks = ref.watch(risksProvider);
     final actividades = ref.watch(actividadesProvider);
-    final user = ref.watch(authControllerProvider).user;
+    final user = ref.watch(authControllerProvider.select((s) => s.user));
 
     final nombre = (user?.fullName ?? 'Docente').split(' ').first;
 

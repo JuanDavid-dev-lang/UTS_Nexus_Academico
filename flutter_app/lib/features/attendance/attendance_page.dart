@@ -12,11 +12,16 @@ import '../../core/auth/auth_controller.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/storage/offline_status.dart';
 import '../../core/widgets/compact.dart';
-import '../../core/widgets/debounced_search_field.dart';
 import '../../core/widgets/session_menu.dart';
 import '../../core/widgets/ui_kit.dart';
 import '../../core/auth/permisos.dart';
 import 'excusa_sheet.dart';
+import 'widgets/cabecera_asistencia.dart';
+import 'widgets/fila_asistencia.dart';
+import 'widgets/fila_historial.dart';
+import 'widgets/marca.dart';
+
+export 'widgets/marca.dart';
 
 /// Toma de asistencia de una clase.
 ///
@@ -42,17 +47,6 @@ class AttendancePage extends ConsumerStatefulWidget {
   @override
   ConsumerState<AttendancePage> createState() => _AttendancePageState();
 }
-
-/// Cómo llegó un estudiante a una clase.
-enum Marca { presente, tarde, ausente }
-
-/// Minutos que se asumen al marcar «tarde» sin precisar cuántos.
-///
-/// Es un valor por defecto de captura, no una regla: el umbral que decide si
-/// una llegada cuenta como tardanza vive en `domains/attendance/patterns.ts`.
-/// Diez es lo que un docente reconoce como «llegó tarde» sin tener que mirar
-/// el reloj; se puede ajustar manteniendo pulsado el botón.
-const int _minutosTardeDefecto = 10;
 
 class _AttendancePageState extends ConsumerState<AttendancePage> {
   final _studentSearch = TextEditingController();
@@ -85,6 +79,10 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
   List<Map<String, dynamic>> _students = [];
   List<Map<String, dynamic>> _subjects = [];
   List<Map<String, dynamic>> _attendance = [];
+
+  /// Porcentaje del grupo en el periodo, calculado por el servidor
+  /// (`/attendance/resumen`). `null` sin clases o si no se pudo leer.
+  double? _porcentajeDelGrupo;
   final Map<String, Marca> _marcas = {};
   final Map<String, int> _minutosTarde = {};
   final Map<String, Map<String, dynamic>> _studentById = {};
@@ -193,6 +191,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
     // materia a quien cursa otra.
     final List<Map<String, dynamic>> students;
     List<Map<String, dynamic>> attendanceItems = const [];
+    double? porcentajeDelGrupo;
     try {
       if (subjectId == null || faltaGrupo) {
         students = [];
@@ -208,10 +207,22 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
               ),
             );
       }
+      // El porcentaje va en paralelo con la lista y no la bloquea: si falla,
+      // la pantalla sigue sin la cifra en vez de quedarse en error.
+      final porcentaje = subjectId == null || faltaGrupo
+          ? Future<double?>.value(null)
+          : repo
+                .porcentajeDeAsistencia(
+                  subjectId: subjectId,
+                  groupId: groupId,
+                  period: _period,
+                )
+                .catchError((Object _) => null);
       attendanceItems = await repo.attendance(
         subjectId: subjectId,
         period: _period,
       );
+      porcentajeDelGrupo = await porcentaje;
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -244,6 +255,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
     _groups = groups;
     _groupId = groupId;
     _attendance = attendance;
+    _porcentajeDelGrupo = porcentajeDelGrupo;
     _clasePendiente = pendiente != null;
     _studentById.clear();
     for (final estudiante in students) {
@@ -302,22 +314,6 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
       }
     }
     _recuento.value = (presentes: presentes, tarde: tarde, ausentes: ausentes);
-  }
-
-  /// Porcentaje de la clase ya registrada. Lo calcula el backend para el
-  /// consolidado; esta cifra es solo el historial visible en pantalla.
-  double get _porcentajeHistorico {
-    var total = 0;
-    var presente = 0;
-    for (final fila in _attendance) {
-      // Una falta justificada no cuenta, igual que en el servidor.
-      if (fila['present'] != true && etiquetaDeExcusa(fila) != null) continue;
-      final minutos =
-          int.tryParse(fila['durationMinutes']?.toString() ?? '90') ?? 90;
-      total += minutos;
-      if (fila['present'] == true) presente += minutos;
-    }
-    return total == 0 ? 0 : (presente / total) * 100;
   }
 
   Future<void> _abrirExcusa(
@@ -426,7 +422,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
                     // para todos es correcto, pero deja el campo lleno de ceros que
                     // no significan nada.
                     'lateMinutes': marca == Marca.tarde
-                        ? (_minutosTarde[id] ?? _minutosTardeDefecto)
+                        ? (_minutosTarde[id] ?? minutosTardeDefecto)
                         : 0,
                     'notes': '',
                   };
@@ -470,13 +466,14 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
     // secretaría ven la lista y no la guardan. El boton desactivado dice eso
     // antes de intentarlo, en vez de dejar que el servidor lo diga despues de
     // que alguien haya marcado a treinta estudiantes.
-    final rol = ref.watch(authControllerProvider).user?.role;
+    final rol = ref.watch(authControllerProvider.select((s) => s.user?.role));
     final soloLectura = !puedeCapturar(rol);
     final puedeJustificar = puedeJustificarFalta(rol);
     final periodo = ref.watch(selectedPeriodProvider);
-    final offlineStatus = ref.watch(offlineStatusProvider).valueOrNull;
-    final sinConexion =
-        offlineStatus != null && offlineStatus.desdeCache != null;
+    // Solo el booleano: el estado completo cambia en cada lectura buena.
+    final sinConexion = ref.watch(
+      offlineStatusProvider.select((s) => s.valueOrNull?.desdeCache != null),
+    );
     // Reconstruye al cambiar la bandeja: cuando salga la clase pendiente, el
     // aviso de «sin enviar» tiene que desaparecer.
     ref.watch(outboxProvider);
@@ -533,9 +530,32 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
                       AppSpacing.gapSm,
                     ),
                     sliver: SliverToBoxAdapter(
-                      child: _cabecera(
+                      child: CabeceraAsistencia(
                         periodoAbierto: periodoAbierto,
                         sinConexion: sinConexion,
+                        clasePendiente: _clasePendiente,
+                        periodo: _period,
+                        subjectId: _subjectId,
+                        groupId: _groupId,
+                        subjects: _subjects,
+                        groups: _groups,
+                        durationMinutes: _durationMinutes,
+                        date: _date,
+                        studentSearch: _studentSearch,
+                        onMateria: (value) async {
+                          _subjectId = value;
+                          _groupId = null;
+                          await _load();
+                        },
+                        onGrupo: (value) async {
+                          _groupId = value;
+                          await _load();
+                        },
+                        onDuracion: (value) =>
+                            setState(() => _durationMinutes = value),
+                        onBuscar: (valor) => setState(() => _query = valor),
+                        onFecha: (elegida) => setState(() => _date = elegida),
+                        onTodosPresentes: _marcarTodosPresentes,
                       ),
                     ),
                   ),
@@ -551,7 +571,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
                       itemBuilder: (_, indice) {
                         final estudiante = filtrados[indice];
                         final id = estudiante['_id'].toString();
-                        return _FilaAsistencia(
+                        return FilaAsistencia(
                           // La generación entra en la clave: al recargar, la
                           // fila se rehace con lo que llegó del servidor en
                           // vez de conservar lo que tuviera marcado.
@@ -561,7 +581,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
                           programa: estudiante['program']?.toString() ?? '',
                           marca: _marcas[id] ?? Marca.presente,
                           minutosTarde:
-                              _minutosTarde[id] ?? _minutosTardeDefecto,
+                              _minutosTarde[id] ?? minutosTardeDefecto,
                           habilitada: periodoAbierto,
                           excusa: _faltaDelDia[id] == null
                               ? null
@@ -591,7 +611,9 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
                     ),
                     sliver: SliverToBoxAdapter(
                       child: CompactSectionHeader(
-                        'Historial reciente · ${_porcentajeHistorico.toStringAsFixed(1)}%',
+                        _porcentajeDelGrupo == null
+                            ? 'Historial reciente'
+                            : 'Historial reciente · ${_porcentajeDelGrupo!.toStringAsFixed(1)}%',
                       ),
                     ),
                   ),
@@ -620,7 +642,7 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
                             fila['present'] != true &&
                             fila['pendiente'] != true &&
                             fila['_id'] != null;
-                        return _FilaHistorial(
+                        return FilaHistorial(
                           fila: fila,
                           estudiante: estudiante,
                           onTap: justificable
@@ -664,478 +686,6 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
                     : null,
               ),
             ),
-    );
-  }
-
-  /// Filtros y acciones de la clase.
-  Widget _cabecera({required bool periodoAbierto, required bool sinConexion}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (!periodoAbierto)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.gapSm),
-            child: CompactEmpty(
-              icono: Icons.lock_outline,
-              mensaje:
-                  'El periodo $_period no admite cambios de asistencia. Para '
-                  'modificarlo hay que reabrirlo desde la administración.',
-            ),
-          )
-        else if (sinConexion)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.gapSm),
-            child: CompactEmpty(
-              icono: Icons.cloud_off_outlined,
-              mensaje:
-                  'Sin conexión con el servidor. Puedes pasar lista: se guarda '
-                  'en el teléfono y se envía sola cuando vuelva la conexión.',
-            ),
-          ),
-        if (_clasePendiente)
-          Padding(
-            padding: const EdgeInsets.only(bottom: AppSpacing.gapSm),
-            child: CompactEmpty(
-              icono: Icons.schedule_send_outlined,
-              mensaje:
-                  'Esta clase tiene una lista guardada en el teléfono que aún '
-                  'no se envía. Lo que ves es lo que marcaste.',
-            ),
-          ),
-
-        Row(
-          children: [
-            Expanded(
-              child: DropdownButtonFormField<String>(
-                initialValue: _subjectId,
-                isExpanded: true,
-                items: _subjects
-                    .map(
-                      (s) => DropdownMenuItem(
-                        value: s['_id'].toString(),
-                        child: Text(
-                          '${s['code'] ?? ''} · ${s['name'] ?? ''}',
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (value) async {
-                  _subjectId = value;
-                  _groupId = null;
-                  await _load();
-                },
-                decoration: const InputDecoration(
-                  labelText: 'Materia',
-                  isDense: true,
-                ),
-              ),
-            ),
-            if (_groups.isNotEmpty) ...[
-              const SizedBox(width: AppSpacing.gapSm),
-              SizedBox(
-                width: 110,
-                child: DropdownButtonFormField<String>(
-                  key: ValueKey('grupos-$_subjectId'),
-                  initialValue: _groupId,
-                  isExpanded: true,
-                  hint: const Text('Grupo'),
-                  items: _groups
-                      .map(
-                        (g) => DropdownMenuItem(
-                          value: g['_id'].toString(),
-                          child: Text(g['name']?.toString() ?? ''),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: _groups.length == 1
-                      ? null
-                      : (value) async {
-                          _groupId = value;
-                          await _load();
-                        },
-                  decoration: const InputDecoration(
-                    labelText: 'Grupo',
-                    isDense: true,
-                  ),
-                ),
-              ),
-            ],
-            const SizedBox(width: AppSpacing.gapSm),
-            SizedBox(
-              width: 110,
-              child: DropdownButtonFormField<int>(
-                initialValue: _durationMinutes,
-                items: const [
-                  DropdownMenuItem(value: 90, child: Text('90 min')),
-                  DropdownMenuItem(value: 180, child: Text('180 min')),
-                ],
-                onChanged: (value) =>
-                    setState(() => _durationMinutes = value ?? 90),
-                decoration: const InputDecoration(
-                  labelText: 'Duración',
-                  isDense: true,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.gapSm),
-
-        DebouncedSearchField(
-          controller: _studentSearch,
-          labelText: 'Buscar estudiante',
-          onChanged: (valor) => setState(() => _query = valor),
-        ),
-        const SizedBox(height: AppSpacing.gapSm),
-
-        Row(
-          children: [
-            Expanded(
-              child: OutlinedButton.icon(
-                onPressed: () async {
-                  final elegida = await showDatePicker(
-                    context: context,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime(2035),
-                    initialDate: _date,
-                  );
-                  if (elegida != null) setState(() => _date = elegida);
-                },
-                icon: const Icon(Icons.date_range_outlined, size: 18),
-                label: Text(_date.toIso8601String().split('T').first),
-              ),
-            ),
-            const SizedBox(width: AppSpacing.gapSm),
-            Expanded(
-              // «Todos presentes» es la acción que de verdad se usa —casi todos
-              // vinieron y lo que se hace es señalar las excepciones—, así que
-              // va rellena y no en trazo: en trazo pesaba lo mismo que el
-              // selector de fecha, que se toca una vez por clase.
-              child: FilledButton.icon(
-                onPressed: periodoAbierto ? _marcarTodosPresentes : null,
-                icon: const Icon(Icons.done_all_outlined, size: 18),
-                label: const Text('Todos presentes'),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.gapSm),
-        Divider(height: 1, color: context.palette.border),
-        const SizedBox(height: AppSpacing.gapSm),
-        if (_groups.length > 1 && _groupId == null)
-          CompactEmpty(
-            icono: Icons.groups_outlined,
-            mensaje:
-                'Esta materia tiene ${_groups.length} grupos '
-                '(${_groups.map((g) => g['name']).join(', ')}). Cada uno tiene '
-                'su lista: elige a cuál le pasas asistencia.',
-          ),
-      ],
-    );
-  }
-}
-
-/// Una fila de la toma de asistencia.
-///
-/// Tiene estado propio para que marcar una falta no obligue a reconstruir la
-/// pantalla. El padre solo se entera del valor nuevo por `onCambio`, que
-/// actualiza el recuento de la barra inferior a través de un `ValueNotifier`.
-class _FilaAsistencia extends StatefulWidget {
-  final String nombre;
-  final String codigo;
-  final String programa;
-  final Marca marca;
-  final int minutosTarde;
-  final bool habilitada;
-  final void Function(Marca marca, int? minutos) onCambio;
-
-  /// Motivo de la excusa de la falta guardada de este día, si la tiene.
-  final String? excusa;
-
-  /// Abre la hoja de la excusa. Solo con una falta ya guardada ese día.
-  final VoidCallback? onExcusa;
-
-  const _FilaAsistencia({
-    super.key,
-    required this.nombre,
-    required this.codigo,
-    required this.programa,
-    required this.marca,
-    required this.minutosTarde,
-    required this.habilitada,
-    required this.onCambio,
-    this.excusa,
-    this.onExcusa,
-  });
-
-  @override
-  State<_FilaAsistencia> createState() => _FilaAsistenciaState();
-}
-
-class _FilaAsistenciaState extends State<_FilaAsistencia> {
-  late Marca _marca = widget.marca;
-  late int _minutos = widget.minutosTarde;
-
-  void _elegir(Marca marca) {
-    setState(() => _marca = marca);
-    widget.onCambio(marca, marca == Marca.tarde ? _minutos : null);
-  }
-
-  /// Ajuste fino del retraso, manteniendo pulsado «Tarde».
-  ///
-  /// No es un campo en la fila: en un salón de treinta, treinta campos de
-  /// texto son treinta oportunidades de abrir el teclado sin querer. El valor
-  /// por defecto cubre el caso normal y esto el excepcional.
-  Future<void> _ajustarMinutos() async {
-    final elegido = await showCompactSheet<int>(
-      context: context,
-      titulo: 'Minutos de retraso',
-      subtitulo: widget.nombre,
-      constructor: (contextoHoja) => Wrap(
-        spacing: AppSpacing.gapSm,
-        runSpacing: AppSpacing.gapSm,
-        children: [
-          for (final minutos in const [5, 10, 15, 20, 30, 45, 60])
-            FilterChipCompact(
-              etiqueta: '$minutos min',
-              activo: _minutos == minutos,
-              onTap: () => Navigator.of(contextoHoja).pop(minutos),
-            ),
-        ],
-      ),
-    );
-    if (elegido == null) return;
-    setState(() {
-      _minutos = elegido;
-      _marca = Marca.tarde;
-    });
-    widget.onCambio(Marca.tarde, elegido);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AcademicRow(
-      titulo: widget.nombre,
-      metadatos: [
-        widget.codigo,
-        if (_marca == Marca.tarde)
-          '$_minutos min tarde'
-        else if (_marca == Marca.ausente && widget.excusa != null)
-          'Justificada · ${widget.excusa}'
-        else if (_marca == Marca.ausente && widget.onExcusa != null)
-          'Mantén pulsado para la excusa'
-        else
-          widget.programa,
-      ],
-      onLongPress: _marca == Marca.ausente ? widget.onExcusa : null,
-      // Sin avatar en esta pantalla, a diferencia del resto de listados.
-      //
-      // No es por estética: los tres botones necesitan 44 dp cada uno para
-      // cumplir el objetivo táctil mínimo, y con las iniciales delante en un
-      // teléfono de 360 dp al nombre le quedaban unos 110 y se cortaba a la
-      // mitad en la mayoría de los estudiantes. Aquí el nombre es lo que se
-      // busca —se pasa lista leyendo, no reconociendo un círculo de colores—
-      // así que las iniciales son lo que sobra.
-      acento: switch (_marca) {
-        Marca.presente => null,
-        Marca.tarde => SemanticKind.warning,
-        Marca.ausente =>
-          widget.excusa != null ? SemanticKind.info : SemanticKind.danger,
-      },
-      estado: _SelectorDeMarca(
-        marca: _marca,
-        habilitado: widget.habilitada,
-        onElegir: _elegir,
-        onAjustarTarde: _ajustarMinutos,
-      ),
-    );
-  }
-}
-
-/// Tres botones: presente, tarde, ausente.
-///
-/// En vez del interruptor anterior, que solo tenía dos posiciones y por tanto
-/// no podía registrar un retraso. Cada botón mide 36×36 dentro de un área
-/// pulsable de 44, que es el mínimo accesible.
-class _SelectorDeMarca extends StatelessWidget {
-  final Marca marca;
-  final bool habilitado;
-  final ValueChanged<Marca> onElegir;
-  final VoidCallback onAjustarTarde;
-
-  const _SelectorDeMarca({
-    required this.marca,
-    required this.habilitado,
-    required this.onElegir,
-    required this.onAjustarTarde,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    // Los tres van dentro de un carril hundido. Sueltos y separados por 4 dp,
-    // se leían como tres acciones independientes y no era raro tocarlos en
-    // secuencia esperando que hicieran cosas distintas; el carril dice que
-    // elegir uno apaga los otros dos, que es lo que realmente pasa.
-    return Container(
-      padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(
-        color: context.palette.surfaceSunken,
-        borderRadius: BorderRadius.circular(AppSpacing.radiusInput + 2),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _Boton(
-            icono: Icons.check,
-            etiqueta: 'Presente',
-            activo: marca == Marca.presente,
-            tono: SemanticKind.success,
-            habilitado: habilitado,
-            onTap: () => onElegir(Marca.presente),
-          ),
-          _Boton(
-            icono: Icons.schedule,
-            etiqueta: 'Tarde',
-            activo: marca == Marca.tarde,
-            tono: SemanticKind.warning,
-            habilitado: habilitado,
-            onTap: () => onElegir(Marca.tarde),
-            onLongPress: onAjustarTarde,
-          ),
-          _Boton(
-            icono: Icons.close,
-            etiqueta: 'Ausente',
-            activo: marca == Marca.ausente,
-            tono: SemanticKind.danger,
-            habilitado: habilitado,
-            onTap: () => onElegir(Marca.ausente),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Boton extends StatelessWidget {
-  final IconData icono;
-  final String etiqueta;
-  final bool activo;
-  final SemanticKind tono;
-  final bool habilitado;
-  final VoidCallback onTap;
-  final VoidCallback? onLongPress;
-
-  const _Boton({
-    required this.icono,
-    required this.etiqueta,
-    required this.activo,
-    required this.tono,
-    required this.habilitado,
-    required this.onTap,
-    this.onLongPress,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final resuelto = SemanticTone.of(context, tono);
-    final palette = context.palette;
-
-    return Semantics(
-      button: true,
-      selected: activo,
-      label: etiqueta,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
-          onTap: habilitado ? onTap : null,
-          onLongPress: habilitado ? onLongPress : null,
-          child: SizedBox(
-            /*
-             * 44 de zona pulsable, 40 de recuadro visible.
-             *
-             * Antes el `InkWell` medía 40 y el comentario daba por hecho que el
-             * `visualDensity` del tema añadía los 4 que faltaban:
-             * `materialTapTargetSize` solo actúa sobre los botones de Material,
-             * no sobre un `InkWell` suelto, así que el objetivo real eran 40 —
-             * por debajo del mínimo absoluto que fija DESIGN.md §7.2. Aquí el
-             * recuadro se pinta dentro de una zona pulsable más grande, que es
-             * la única forma de tener las dos cosas.
-             */
-            width: AppSpacing.tapTargetMin,
-            height: AppSpacing.tapTargetMin,
-            child: Center(
-              child: AnimatedContainer(
-                duration: AppMotion.fast,
-                curve: AppMotion.curve,
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: activo ? resuelto.bg : Colors.transparent,
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusInput),
-                  border: Border.all(
-                    color: activo ? resuelto.border : Colors.transparent,
-                  ),
-                ),
-                child: Icon(
-                  icono,
-                  size: 19,
-                  color: activo
-                      ? resuelto.fg
-                      : palette.muted.withValues(alpha: habilitado ? 1 : 0.4),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Una clase ya registrada, en el historial.
-class _FilaHistorial extends StatelessWidget {
-  final Map<String, dynamic> fila;
-  final Map<String, dynamic> estudiante;
-
-  /// Abre la hoja de la excusa. Solo en una falta ya guardada.
-  final VoidCallback? onTap;
-
-  const _FilaHistorial({
-    required this.fila,
-    required this.estudiante,
-    this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final presente = fila['present'] == true;
-    final tarde = int.tryParse(fila['lateMinutes']?.toString() ?? '0') ?? 0;
-    final excusa = presente ? null : etiquetaDeExcusa(fila);
-
-    return AcademicRow(
-      titulo: estudiante['fullName']?.toString() ?? 'Estudiante',
-      metadatos: [
-        fila['date']?.toString().split('T').first ?? '',
-        '${fila['durationMinutes'] ?? 90} min',
-        if (tarde > 0) '$tarde min tarde',
-        if (excusa != null) excusa,
-      ],
-      onTap: onTap,
-      acento: presente
-          ? (tarde > 0 ? SemanticKind.warning : null)
-          : (excusa != null ? SemanticKind.info : SemanticKind.danger),
-      estado: fila['pendiente'] == true
-          ? StatusPill.warning('Sin enviar')
-          : presente
-          ? (tarde > 0
-                ? StatusPill.warning('Tarde')
-                : StatusPill.success('Presente'))
-          : excusa != null
-          ? const StatusPill('Justificada')
-          : StatusPill.danger('Falta'),
     );
   }
 }

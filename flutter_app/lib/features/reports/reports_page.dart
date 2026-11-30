@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../core/data/models.dart';
+import '../../core/data/academic_repository.dart';
 import '../../core/data/providers.dart';
 import '../../core/network/api_error.dart';
 import '../../core/storage/offline_status.dart';
@@ -70,7 +71,12 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
       // El PDF y el Excel los genera el servidor: no hay nada guardado que
       // exportar. Decirlo antes evita que el docente prepare un reporte y
       // descubra el fallo al pulsar «descargar».
-      body: !(ref.watch(offlineStatusProvider).valueOrNull?.esFresco ?? true)
+      body:
+          !ref.watch(
+            offlineStatusProvider.select(
+              (s) => s.valueOrNull?.esFresco ?? true,
+            ),
+          )
           ? const RequiereConexion(
               que: 'Los reportes',
               detalle:

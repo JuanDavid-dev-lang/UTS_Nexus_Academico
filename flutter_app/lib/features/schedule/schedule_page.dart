@@ -106,7 +106,7 @@ class _SchedulePageState extends ConsumerState<SchedulePage> {
     // Coordinación y secretaría consultan el horario; ordenarlo o editarlo es
     // del docente y de ADMIN, y el servidor rechazaría lo demás.
     final editable = puedeEditarHorario(
-      ref.watch(authControllerProvider).user?.role,
+      ref.watch(authControllerProvider.select((s) => s.user?.role)),
     );
     final muted = context.palette.muted;
 
