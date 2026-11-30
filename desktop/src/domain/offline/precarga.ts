@@ -18,7 +18,8 @@ export type TipoDePrecarga =
   | 'dashboard'
   | 'enrollments'
   | 'consolidated'
-  | 'attendance';
+  | 'attendance'
+  | 'attendanceResumen';
 
 export type TareaDePrecarga = {
   tipo: TipoDePrecarga;
@@ -80,6 +81,7 @@ export function tareasPorMateria(input: {
       { tipo: 'enrollments', scope: base },
       { tipo: 'consolidated', scope: base },
       { tipo: 'attendance', scope: base },
+      { tipo: 'attendanceResumen', scope: base },
     );
 
     for (const grupo of input.grupos) {

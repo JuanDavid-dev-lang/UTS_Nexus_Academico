@@ -21,7 +21,8 @@ import { cn } from '@/shared/lib/cn';
  */
 export function AdminModeCard() {
   const role = useUserRole();
-  const { adminMode, setAdminMode } = useAdminModeStore();
+  const adminMode = useAdminModeStore((s) => s.adminMode);
+  const setAdminMode = useAdminModeStore((s) => s.setAdminMode);
 
   if (role !== 'ADMIN') return null;
 

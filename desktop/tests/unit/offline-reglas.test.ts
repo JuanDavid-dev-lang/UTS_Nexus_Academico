@@ -194,6 +194,7 @@ describe('precarga en segundo plano', () => {
       'enrollments:-',
       'consolidated:-',
       'attendance:-',
+      'attendanceResumen:-',
       'enrollments:g1',
       'consolidated:g1',
       'enrollments:g2',

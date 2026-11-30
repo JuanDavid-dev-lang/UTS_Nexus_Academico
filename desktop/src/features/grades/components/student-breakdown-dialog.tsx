@@ -66,13 +66,13 @@ const ESTRUCTURA_VACIA = {
 
 export type BreakdownStudent = { studentId: string; code: string; fullName: string };
 
-/** Fracción del componente que representa cada nota, por si el servidor no la mandó. */
-function fraccionesDe(notas: GradeDetail[]): number[] {
-  const suma = notas.reduce((total, n) => total + (n.weight ?? 1), 0);
-  return notas.map((n) => n.pesoRelativo ?? (suma > 0 ? (n.weight ?? 1) / suma : 0));
-}
-
+/**
+ * Con pesos distintos se enseña la fracción de cada nota, y la fracción la
+ * manda el servidor (`pesoRelativo`). Si falta —un servidor anterior—, se
+ * pinta como promedio simple en vez de calcularla aquí.
+ */
 function pesosIguales(notas: GradeDetail[]): boolean {
+  if (notas.some((n) => n.pesoRelativo === undefined)) return true;
   const primero = notas[0]?.weight ?? 1;
   return notas.every((n) => (n.weight ?? 1) === primero);
 }
@@ -85,9 +85,8 @@ function formulaDe(notas: GradeDetail[]): string {
   if (pesosIguales(notas)) {
     return formulaPromedio(notas.map((n) => n.score));
   }
-  const fracciones = fraccionesDe(notas);
   return notas
-    .map((n, i) => `${formatGrade(n.score)}×${Math.round((fracciones[i] ?? 0) * 100)}%`)
+    .map((n) => `${formatGrade(n.score)}×${Math.round((n.pesoRelativo ?? 0) * 100)}%`)
     .join(' + ');
 }
 
@@ -233,7 +232,7 @@ export function StudentBreakdownDialog({
 
                     {componente.notas.length > 0 ? (
                       <ul className="mt-2 flex flex-col gap-1">
-                        {componente.notas.map((nota, indice) => (
+                        {componente.notas.map((nota) => (
                           <li
                             key={nota.id}
                             className="flex items-center gap-2 rounded-md px-2 py-1 hover:bg-surface-hover"
@@ -253,7 +252,7 @@ export function StudentBreakdownDialog({
                                 promedio simple «33 %» en cada fila es ruido. */}
                             {pesosIguales(componente.notas) ? null : (
                               <span className="text-caption tabular-nums text-subtle">
-                                {Math.round((fraccionesDe(componente.notas)[indice] ?? 0) * 100)}%
+                                {Math.round((nota.pesoRelativo ?? 0) * 100)}%
                               </span>
                             )}
                             <span className="text-caption tabular-nums text-text">

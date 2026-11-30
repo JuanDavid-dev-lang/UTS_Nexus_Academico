@@ -106,7 +106,7 @@ export default function GradesPage() {
     [subjects.data, period],
   );
 
-  const rows = useMemo(() => consolidated.data ?? [], [consolidated.data]);
+  const rows = useMemo(() => consolidated.data?.items ?? [], [consolidated.data]);
   const materiaActiva = periodSubjects.find((subject) => subject._id === subjectId);
 
   // La fila viva del estudiante abierto (null si aún no tiene notas) y su
@@ -122,17 +122,9 @@ export default function GradesPage() {
       })()
     : null;
 
-  const stats = useMemo(() => {
-    if (rows.length === 0) return { average: 0, passing: 0, failing: 0, complete: 0 };
-
-    const average = rows.reduce((sum, row) => sum + row.notaFinal, 0) / rows.length;
-    return {
-      average,
-      passing: rows.filter((row) => row.aprobado).length,
-      failing: rows.filter((row) => !row.aprobado).length,
-      complete: rows.filter((row) => row.completo).length,
-    };
-  }, [rows]);
+  // Las cifras de cabecera las calcula el servidor (`resumen` del
+  // consolidado); aquí solo se pintan.
+  const resumen = consolidated.data?.resumen ?? null;
 
   // La planilla lleva a todo el grupo: con una materia elegida se suman los
   // matriculados que aún no tienen notas. Sin materia, la matrícula no acota.
@@ -317,43 +309,43 @@ export default function GradesPage() {
         «una cifra con su contexto» en la misma aplicación es exactamente el
         problema que el sistema de diseño existe para no tener.
       */}
-      {rows.length > 0 ? (
+      {resumen && resumen.estudiantes > 0 ? (
         <div className="grid grid-cols-2 gap-4 @3xl:grid-cols-4">
           <StatCard
             index={0}
             label="Promedio del grupo"
-            value={formatGrade(stats.average)}
-            hint="Sobre 5.0"
-            tone={stats.average >= 3 ? 'success' : 'danger'}
+            value={resumen.promedio === null ? '—' : formatGrade(resumen.promedio)}
+            hint={`Sobre 5.0 · ${resumen.conNotas} con notas`}
+            tone={resumen.promedio === null ? 'primary' : resumen.promedio >= 3 ? 'success' : 'danger'}
             icon={Sigma}
-            progress={(stats.average / 5) * 100}
+            progress={((resumen.promedio ?? 0) / 5) * 100}
           />
           <StatCard
             index={1}
             label="Aprobando"
-            value={stats.passing}
-            hint={`de ${rows.length} estudiantes`}
+            value={resumen.aprobados}
+            hint={`de ${resumen.estudiantes} estudiantes`}
             tone="success"
             icon={CheckCircle2}
-            progress={(stats.passing / rows.length) * 100}
+            progress={(resumen.aprobados / resumen.estudiantes) * 100}
           />
           <StatCard
             index={2}
             label="Reprobando"
-            value={stats.failing}
-            hint={`de ${rows.length} estudiantes`}
+            value={resumen.reprobados}
+            hint={`de ${resumen.estudiantes} estudiantes`}
             tone="danger"
             icon={XCircle}
-            progress={(stats.failing / rows.length) * 100}
+            progress={(resumen.reprobados / resumen.estudiantes) * 100}
           />
           <StatCard
             index={3}
             label="Cortes completos"
-            value={`${stats.complete} / ${rows.length}`}
+            value={`${resumen.completos} / ${resumen.estudiantes}`}
             hint="Con los 3 cortes calificados"
             tone="primary"
             icon={ListChecks}
-            progress={(stats.complete / rows.length) * 100}
+            progress={(resumen.completos / resumen.estudiantes) * 100}
           />
         </div>
       ) : null}
