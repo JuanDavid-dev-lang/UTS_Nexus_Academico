@@ -110,7 +110,7 @@ Tres capas, no cuatro. `domains/` (puro, con tests) → `modules/<capacidad>/` �
 | `X.service.ts` | orquestación y acceso a datos |
 | `X.renderer.ts` | formato de salida cuando lo hay (PDF, Excel) |
 
-**Regla: un `.routes.ts` no importa un Modelo.** Si necesita datos, se los pide a su servicio. Es verificable con un grep y no es orden por el orden: mientras HTTP, negocio y Mongoose viven en el mismo handler, la única forma de probar el alcance de un docente es levantar servidor y base — es decir, no se prueba. `reports/` es el ejemplo a copiar; los demás módulos se van migrando cuando toque tocarlos.
+**Regla: un `.routes.ts` no importa un Modelo.** Si necesita datos, se los pide a su servicio. Es verificable con un grep y no es orden por el orden: mientras HTTP, negocio y Mongoose viven en el mismo handler, la única forma de probar el alcance de un docente es levantar servidor y base — es decir, no se prueba. Desde noviembre de 2026 **todos** los módulos la cumplen y `tests/molde-rutas.test.ts` la fija: un import de `../../models/` en un `*.routes.ts` hace fallar `npm test`. El alcance (`getProfessorScope`, `req.alcance`, `filtroDeListado`) se sigue decidiendo en la ruta; el servicio recibe el filtro ya acotado.
 
 No se usa Clean Architecture completa a propósito. Lo que Clean protege —el dominio— ya está aislado en `domains/` y fijado por tests; añadir entidades, casos de uso y puertos por encima serían un centenar de archivos que no responden ninguna pregunta que hoy no se pueda responder.
 
@@ -143,6 +143,13 @@ Se habla con Firestore por **REST**, no con `firebase-admin`: mismo camino que
 credenciales el canal es un no-op declarado y la lista de clase sigue igual.
 
 Detalle completo en `docs/UNIPLANNER.md`.
+
+`shared/uniplanner.ts` es un índice: el cliente REST y el token cacheado (una
+sola instancia) viven en `uniplanner-cliente.ts`, y los enlaces, el buzón y lo
+del QR en `uniplanner-enlaces.ts`, `uniplanner-buzon.ts` y `uniplanner-qr.ts`.
+Lo mismo `modules/attendance-qr/attendance-qr.service.ts`, que reexporta lo
+público de `-sesion`, `-confirmacion`, `-cierre` y `-lector` (estado compartido
+en `attendance-qr-comun.ts`). Se importa siempre por el índice.
 
 ### Asistencia por QR (`modules/attendance-qr/`)
 
@@ -748,6 +755,60 @@ primero), porque esa lista es adonde lleva el aviso y desde ella se abre el
 seguimiento, que propone la tutoría. `AcademicRecord.cortesCompletos` es lo
 que lo hace posible. El móvil traduce los enlaces del escritorio de las
 notificaciones (`rutaMovilDe`: `/riesgo` → panel, `/estudiantes` → `/students`).
+
+### Cifras de cabecera: las calcula el servidor
+
+El promedio del grupo, los aprobados y reprobados y el porcentaje de
+asistencia junto a cada nombre se calculaban en los clientes, cada uno a su
+manera: el escritorio contaba clases en vez de minutos y promediaba como cero
+a quien aún no tenía notas; el móvil no. La misma materia daba dos cifras
+según la pantalla. Ahora:
+
+- **`GET /grades/consolidado` devuelve `resumen`** (`resumirGrupo` en
+  `domains/grading`, con pruebas): `estudiantes`, `conNotas`, `promedio`
+  (entre quienes tienen notas; `null` si nadie), `aprobados`, `reprobados`
+  (solo entre quienes tienen notas) y `completos`. `items` sigue en la raíz.
+- **`GET /attendance/resumen?subjectId&period[&groupId]`** devuelve el
+  resultado de `calcularAsistencia()` por estudiante (`items`) y del conjunto
+  (`total`), con `resumirPorEstudiante` (`domains/attendance`, con pruebas).
+  Con `groupId` se acota a la matrícula del grupo, como el consolidado.
+- **`pesoRelativo` lo manda siempre el servidor**; el escritorio ya no lo
+  deduce. Sin él (servidor anterior) se pinta como promedio simple.
+- Los clientes **pintan**, no calculan: con un servidor anterior que no manda
+  estas cifras enseñan «—». El escritorio cuelga el resumen de asistencia de
+  `attendance.all` (lo invalida `sync:update`) y lo precarga; el móvil lee el
+  consolidado por `consolidatedProvider`, que comparten Notas y la ficha de la
+  materia (una sola petición), y lo guarda entero en caché (`consolidado.v2.*`).
+
+### Panel y riesgo: un semestre (`modules/analytics/analytics.service.ts`)
+
+`GET /analytics/dashboard` y `GET /analytics/risks` agregan **un semestre**,
+no la historia entera: `?period=AAAA-N` si viene; si no, el vigente (la regla
+de `GET /periods/current`); y si el vigente aún no tiene datos, el más
+reciente que sí tenga (`soloDelPeriodoMasReciente`, con pruebas), para que
+entre semestres la pantalla no abra en ceros. Antes las dos rutas llamaban a
+`computeAcademicRecords()` sin periodo —para ADMIN, la base completa en cada
+carga— y `/risks` descartaba en memoria lo que no era el último semestre. Los
+escaneos del scheduler (riesgo y patrones de inasistencia) se acotan igual al
+semestre vigente. Los totales de estudiantes y materias del panel siguen
+siendo los del alcance.
+
+### Caché del panel e índices compuestos
+
+- **`shared/academic-cache.ts`** guarda 30 s el resultado de
+  `computeAcademicRecords()` para `/analytics/dashboard` y `/analytics/risks`
+  (vía `registrosDelPeriodo`). Guarda la promesa: dos peticiones iguales a la
+  vez comparten una agregación. Se vacía entera con cualquier `sync:update` de
+  `grade`, `attendance`, `enrollment`, `gradeStructure`, `period`, `student`,
+  `subject` o `group` (`alEmitirSync` en `shared/socket.ts`), así que en la
+  instancia que recibe la escritura nadie ve un dato viejo; con varias
+  instancias, las demás tardan como mucho el TTL. **El resultado es compartido:
+  no se muta** (se copia antes de `sort`). La pieza genérica es
+  `shared/ttl-cache.ts`, con pruebas.
+- **Índices compuestos** en `notas` y `asistencias` (`teacherId+period`,
+  `subjectId+period[+date]`) y en `matriculas` (`professorId+period`,
+  `subjectId+period`, `groupId+period`). No son únicos: `autoIndex` los crea al
+  arrancar sin chocar con datos existentes.
 
 ### Centro de salud
 

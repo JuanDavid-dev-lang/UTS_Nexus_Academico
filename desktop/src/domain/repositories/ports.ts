@@ -9,7 +9,7 @@
  */
 import type {
   Attendance,
-  ConsolidatedRow,
+  Consolidado,
   PendingSubject,
   AccionSeguimiento,
   InterventionStatus,
@@ -26,6 +26,7 @@ import type {
   Subject,
   SubjectInput,
 } from '@/domain/schemas/academic';
+import type { ResumenAsistenciaEstudiante } from '@/domain/schemas/attendance';
 import type { LoginInput, User } from '@/domain/schemas/auth';
 import type {
   AiStatus,
@@ -149,7 +150,7 @@ export interface EnrollmentRepository {
 
 export interface GradeRepository {
   list(scope: Scope): Promise<Grade[]>;
-  consolidated(scope: Scope & { period: string }): Promise<ConsolidatedRow[]>;
+  consolidated(scope: Scope & { period: string }): Promise<Consolidado>;
   /** Lo que queda por calificar, contado sobre los matriculados. */
   pending(period: string, subjectId?: string): Promise<PendingSubject[]>;
   save(input: GradeInput): Promise<Grade>;
@@ -169,6 +170,8 @@ export interface AttendanceRepository {
     durationMinutes?: number;
     notes?: string;
   }): Promise<Attendance>;
+  /** Porcentaje de asistencia por estudiante, calculado por el servidor. */
+  resumen(subjectId: string, period: string): Promise<ResumenAsistenciaEstudiante[]>;
   summaryFor(studentId: string): Promise<{
     totalClasses: number;
     misses: number;

@@ -69,6 +69,8 @@ export const queryKeys = {
     all: ['users'] as const,
     roles: () => ['users', 'roles'] as const,
     list: (filtro: unknown) => ['users', 'list', filtro] as const,
+    // Listado completo de la pantalla de supervisión (ADMIN).
+    supervision: () => ['users', 'supervision'] as const,
   },
 
   groups: {
@@ -129,12 +131,18 @@ export const queryKeys = {
     all: ['attendance'] as const,
     list: (scope: Scope) => ['attendance', 'list', scope] as const,
     summary: (studentId: string) => ['attendance', 'summary', studentId] as const,
+    // Cuelga de `attendance.all`: marcar una clase lo cambia, y el mapa de
+    // `sync:update` ya invalida esa raíz.
+    resumen: (subjectId: string, period: string) =>
+      ['attendance', 'resumen', subjectId, period] as const,
   },
 
   analytics: {
     all: ['analytics'] as const,
     dashboard: () => ['analytics', 'dashboard'] as const,
     risks: () => ['analytics', 'risks'] as const,
+    // Raíz de todas las consultas de seguimiento, para invalidarlas juntas.
+    seguimientosAll: ['analytics', 'seguimientos'] as const,
     seguimientos: (scope: { studentId: string; subjectId: string; period: string }) =>
       ['analytics', 'seguimientos', scope] as const,
   },
@@ -179,6 +187,8 @@ export const queryKeys = {
     all: ['professors'] as const,
     list: (filtro?: { q?: string; programa?: string }) =>
       filtro ? (['professors', 'list', filtro] as const) : (['professors', 'list'] as const),
+    // Listado completo de la pantalla de supervisión (ADMIN).
+    supervision: () => ['professors', 'supervision'] as const,
   },
 
   thesisFormats: {

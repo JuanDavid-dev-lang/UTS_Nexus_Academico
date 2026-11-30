@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/data/models.dart';
+import '../../core/data/academic_repository.dart';
 import '../../core/data/providers.dart';
 import '../../core/network/api_error.dart';
 import '../../core/theme/app_theme.dart';
@@ -56,7 +57,9 @@ class _StudentsPageState extends ConsumerState<StudentsPage> {
             : '${students.valueOrNull!.total}',
         acciones: [
           // Importar matrícula es escribir: secretaría solo consulta.
-          if (!esSoloLectura(ref.watch(authControllerProvider).user?.role))
+          if (!esSoloLectura(
+            ref.watch(authControllerProvider.select((s) => s.user?.role)),
+          ))
             IconButton(
               icon: const Icon(Icons.upload_file_outlined),
               tooltip: 'Importar lista',

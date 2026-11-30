@@ -57,11 +57,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       body: ListView(
         padding: AppSpacing.pagePadding,
         children: [
-          if (ref.watch(authControllerProvider).user case final usuario?) ...[
+          if (ref.watch(authControllerProvider.select((s) => s.user)) case final usuario?) ...[
             PerfilResumen(user: usuario),
             const SizedBox(height: 22),
           ],
-          if (ref.watch(authControllerProvider).user?.role == 'ADMIN') ...[
+          if (ref.watch(authControllerProvider.select((s) => s.user?.role)) == 'ADMIN') ...[
             _SectionLabel('Modo de Interfaz Administrador', muted: muted),
             AppCard(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -137,7 +137,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           // Solo ADMIN. La app descubre el servidor sola y en producción es
           // uno fijo; a un docente esta tarjeta solo le sirve para quedarse
           // apuntando a ninguna parte. El escritorio hace lo mismo.
-          if (ref.watch(authControllerProvider).user?.role == 'ADMIN') ...[
+          if (ref.watch(authControllerProvider.select((s) => s.user?.role)) == 'ADMIN') ...[
             _SectionLabel('Servidor', muted: muted),
             AppCard(
               child: Column(

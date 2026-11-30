@@ -2,10 +2,6 @@ import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import * as campo from '../../shared/validation.js';
-import { Types } from 'mongoose';
-import { AttendanceModel } from '../../models/attendance.model.js';
-import { GroupModel } from '../../models/group.model.js';
-import { StudentModel } from '../../models/student.model.js';
 import { identificar, requireRole } from '../../middlewares/auth.js';
 import { auditBatch } from '../../shared/audit.js';
 import { emitSync } from '../../shared/socket.js';
@@ -16,6 +12,7 @@ import { campoFechaDeClase } from '../../shared/class-date.js';
 import { mlFetch } from '../../shared/ml-client.js';
 import { ENTRADA_DE_ESCANER, exigirTipoReal, filtroPorMimetype } from '../../shared/uploads.js';
 import { limiteLotes } from '../../middlewares/rate-limit.js';
+import { buscarGrupoActivo, estudiantesDePlanilla, guardarPlanilla } from './attendance-scan.service.js';
 
 /**
  * Importación de asistencia a partir de la foto de una planilla.
@@ -47,7 +44,7 @@ const upload = multer({
 
 /** Comprueba que el grupo sea del docente y devuelve su materia y periodo. */
 async function grupoDelDocente(req: { user?: { id: string; role: string } }, groupId: string) {
-  const group = await GroupModel.findOne({ _id: groupId, deletedAt: null }).lean();
+  const group = await buscarGrupoActivo(groupId);
   if (!group) return { error: { status: 404, message: 'Grupo no encontrado' } };
   if (req.user?.role === 'PROFESSOR' && String(group.professorId) !== req.user.id) {
     return { error: { status: 403, message: 'Grupo no asignado' } };
@@ -83,9 +80,7 @@ attendanceScanRouter.post(
           message: 'Este grupo no tiene estudiantes matriculados. Importa la lista antes de escanear.',
         });
       }
-      const estudiantes = await StudentModel.find({ _id: { $in: studentIds }, deletedAt: null })
-        .select('code fullName')
-        .lean();
+      const estudiantes = await estudiantesDePlanilla(studentIds);
       const matriculados = ordenarPorApellido(
         estudiantes.map(e => ({ id: String(e._id), code: String(e.code), fullName: String(e.fullName) })),
       );
@@ -281,92 +276,24 @@ attendanceScanRouter.post('/scan/confirm', requireRole('ADMIN', 'PROFESSOR'), li
      * viajes encadenados a la base: minutos de espera para una planilla que el
      * docente ya había revisado entera.
      */
-    // Los identificadores viajan como texto en el cuerpo, pero en el esquema
-    // son ObjectId: `bulkWrite` no los convierte solo, a diferencia de
-    // `findOneAndUpdate`. Sin esta conversión el filtro no casa con nada y
-    // cada casilla se insertaría en vez de actualizar la que ya existe.
-    const subjectId = group.subjectId;
-    const groupObjectId = new Types.ObjectId(body.groupId);
-    const teacherObjectId = new Types.ObjectId(String(group.professorId));
-    const studentIds = [...new Set(body.filas.map(fila => new Types.ObjectId(fila.studentId)))];
-
-    const casillas: Array<{ studentId: Types.ObjectId; date: Date; present: boolean }> = [];
-    for (const fila of body.filas) {
-      for (let i = 0; i < body.fechas.length; i++) {
-        casillas.push({
-          studentId: new Types.ObjectId(fila.studentId),
-          date: body.fechas[i] as Date,
-          present: fila.presentes[i] as boolean,
-        });
-      }
-    }
-
-    /** Clave única de Asistencia (estudiante, materia, fecha), en texto. */
-    const claveDe = (studentId: unknown, date: Date | string) =>
-      `${String(studentId)}|${new Date(date).toISOString()}`;
-
-    const rangoFechas = { $in: body.fechas };
-    const previas = await AttendanceModel.find({
-      studentId: { $in: studentIds },
-      subjectId,
-      date: rangoFechas,
-      deletedAt: null,
-    }).lean();
-    const antesPorClave = new Map(
-      previas.map(fila => [claveDe(String(fila.studentId), fila.date as Date), fila]),
-    );
-
-    await AttendanceModel.bulkWrite(
-      casillas.map(casilla => ({
-        updateOne: {
-          filter: { studentId: casilla.studentId, subjectId, date: casilla.date },
-          update: {
-            $set: {
-              present: casilla.present,
-              durationMinutes: body.durationMinutes,
-              groupId: groupObjectId,
-              teacherId: teacherObjectId,
-              period: group.period,
-              deletedAt: null,
-              origen: 'PLANILLA',
-              // Queda registrado de dónde salió el dato: si mañana alguien
-              // reclama una falta, se puede saber que vino de una foto revisada
-              // y no de un registro hecho en clase.
-              notes: 'Importado desde una planilla fotografiada y revisada.',
-            },
-          },
-          upsert: true,
-        },
-      })),
-      { ordered: false },
-    );
-
-    const despues = await AttendanceModel.find({
-      studentId: { $in: studentIds },
-      subjectId,
-      date: rangoFechas,
-      deletedAt: null,
-    }).lean();
-    const despuesPorClave = new Map(
-      despues.map(fila => [claveDe(String(fila.studentId), fila.date as Date), fila]),
-    );
+    const { guardados, auditoria } = await guardarPlanilla({
+      group,
+      groupId: body.groupId,
+      fechas: body.fechas,
+      durationMinutes: body.durationMinutes,
+      filas: body.filas,
+    });
 
     await auditBatch(
-      casillas.map(casilla => {
-        const clave = claveDe(casilla.studentId, casilla.date);
-        const antes = antesPorClave.get(clave) ?? null;
-        return {
-          actorId: req.user?.id,
-          action: antes ? 'UPDATE' : 'CREATE',
-          entity: 'Asistencia',
-          entityId: String(despuesPorClave.get(clave)?._id ?? ''),
-          before: antes,
-          after: despuesPorClave.get(clave) ?? null,
-        };
-      }),
+      auditoria.map(entrada => ({
+        actorId: req.user?.id,
+        action: entrada.action,
+        entity: 'Asistencia',
+        entityId: entrada.entityId,
+        before: entrada.before,
+        after: entrada.after,
+      })),
     );
-
-    const guardados = casillas.length;
 
     emitSync('sync:update', { entity: 'attendance', action: 'bulk', id: body.groupId });
     res.status(201).json({ ok: true, guardados, clases: body.fechas.length, estudiantes: body.filas.length });

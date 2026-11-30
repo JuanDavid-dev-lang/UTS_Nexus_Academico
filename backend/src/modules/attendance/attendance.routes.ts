@@ -2,11 +2,6 @@ import { Router } from 'express';
 import { Types } from 'mongoose';
 import { z } from 'zod';
 import * as campo from '../../shared/validation.js';
-import { AttendanceModel } from '../../models/attendance.model.js';
-import { ScheduleModel } from '../../models/schedule.model.js';
-import { EnrollmentModel } from '../../models/enrollment.model.js';
-import { SubjectModel } from '../../models/subject.model.js';
-import { GroupModel } from '../../models/group.model.js';
 import { identificar, requireRole } from '../../middlewares/auth.js';
 import { auditChange } from '../../shared/audit.js';
 import { emitSync } from '../../shared/socket.js';
@@ -15,6 +10,15 @@ import { filtroDeListado } from '../../domains/scope/professor-scope.js';
 import { exigirPeriodoAbierto } from '../../shared/period-guard.js';
 import { campoFechaDeClase } from '../../shared/class-date.js';
 import { calcularAsistencia } from '../../domains/attendance/attendance.service.js';
+import {
+  asistenciaDeEstudiante,
+  estaMatriculadoEnMateria,
+  estudiantesSinMatricula,
+  guardarAsistencia,
+  guardarListaDeClase,
+  listarAsistencia,
+  resumenDeAsistencia,
+} from './attendance.service.js';
 
 export const attendanceRouter = Router();
 attendanceRouter.use(identificar);
@@ -28,11 +32,42 @@ attendanceRouter.get('/', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR', 'STUD
     const filter = filtroDeListado(query, _req.user, {}, _req.alcance);
     const pagina = campo.paginacionCon(1000).parse(query);
     const { skip, limit } = campo.saltoYTope(pagina);
-    const [items, total] = await Promise.all([
-      AttendanceModel.find(filter).sort({ date: -1 }).skip(skip).limit(limit).lean(),
-      AttendanceModel.countDocuments(filter),
-    ]);
+    const { items, total } = await listarAsistencia(filter, skip, limit);
     res.json(campo.respuestaPaginada(items, total, pagina));
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Porcentaje de asistencia de cada estudiante en una materia y un periodo,
+ * ponderado por minutos y sin las faltas justificadas (`calcularAsistencia`).
+ * Es la cifra que los clientes pintan junto a cada nombre: antes la calculaba
+ * cada uno, y el escritorio contaba clases en vez de minutos.
+ */
+attendanceRouter.get('/resumen', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR', 'STUDENT'), async (req, res, next) => {
+  try {
+    const query = z.object({
+      subjectId: z.string().min(1),
+      groupId: z.string().min(1).optional(),
+      period: z.string().regex(/^\d{4}-[12]$/),
+    }).parse(req.query);
+    const filtro = filtroDeListado(
+      { subjectId: query.subjectId, period: query.period },
+      req.user,
+      {},
+      req.alcance,
+    );
+    const grupo = query.groupId
+      ? {
+          subjectId: query.subjectId,
+          groupId: query.groupId,
+          period: query.period,
+          professorId: req.user?.role === 'PROFESSOR' ? req.user.id : undefined,
+        }
+      : undefined;
+    const { items, total } = await resumenDeAsistencia(filtro, grupo);
+    res.json({ ok: true, period: query.period, items, total });
   } catch (err) {
     next(err);
   }
@@ -75,51 +110,22 @@ attendanceRouter.post('/', requireRole('ADMIN', 'PROFESSOR'), async (req, res, n
       if (body.groupId && !scope.groupIds.includes(body.groupId)) return res.status(403).json({ ok: false, message: 'Group not assigned' });
 
       // Verificar que el estudiante esté realmente matriculado en ESTA materia
-      const matriculado = await EnrollmentModel.exists({
-        studentId: body.studentId,
-        subjectId: body.subjectId,
-        period: body.period,
-        ...(body.groupId ? { groupId: body.groupId } : {}),
-        deletedAt: null,
-        enrollmentStatus: 'ACTIVE',
-      });
-      if (!matriculado) {
-        const legacySubject = await SubjectModel.exists({
-          _id: body.subjectId,
-          studentIds: body.studentId,
-          deletedAt: null,
+      if (!(await estaMatriculadoEnMateria(body))) {
+        return res.status(403).json({
+          ok: false,
+          message: 'El estudiante no está matriculado en esta materia.',
         });
-        const legacyGroup = body.groupId
-          ? await GroupModel.exists({ _id: body.groupId, studentIds: body.studentId, deletedAt: null })
-          : false;
-        if (!legacySubject && !legacyGroup) {
-          return res.status(403).json({
-            ok: false,
-            message: 'El estudiante no está matriculado en esta materia.',
-          });
-        }
       }
     }
 
-    const schedule = body.scheduleId
-      ? await ScheduleModel.findOne({ _id: body.scheduleId, deletedAt: null }).lean()
-      : null;
-    const durationMinutes = body.durationMinutes ?? Number(schedule?.durationMinutes ?? 90);
-    const before = await AttendanceModel.findOne({
+    const { before, item } = await guardarAsistencia({
       studentId: body.studentId,
       subjectId: body.subjectId,
+      scheduleId: body.scheduleId,
       date: body.date,
-      deletedAt: null,
-    }).lean();
-    const item = await AttendanceModel.findOneAndUpdate(
-      {
-        studentId: body.studentId,
-        subjectId: body.subjectId,
-        date: body.date,
-      },
-      { $set: { ...datos, durationMinutes, origen: 'MANUAL' } },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
+      durationMinutes: body.durationMinutes,
+      campos: datos,
+    });
     await auditChange({
       actorId: req.user?.id,
       action: before ? 'UPDATE' : 'CREATE',
@@ -212,26 +218,12 @@ attendanceRouter.post('/bulk', requireRole('ADMIN', 'PROFESSOR'), async (req, re
     // materia que no cursa. Una consulta para todo el lote, con el mismo
     // respaldo legado que la ruta unitaria (`studentIds[]` de materia y grupo).
     const ids = [...new Set(body.registros.map(r => r.studentId))];
-    const matriculados = new Set(
-      (await EnrollmentModel.find({
-        subjectId: body.subjectId,
-        period: body.period,
-        studentId: { $in: ids },
-        ...(body.groupId ? { groupId: body.groupId } : {}),
-        deletedAt: null,
-        enrollmentStatus: 'ACTIVE',
-      }).select('studentId').lean()).map(e => String(e.studentId)),
-    );
-    if (matriculados.size < ids.length) {
-      const [materiaLegada, grupoLegado] = await Promise.all([
-        SubjectModel.findOne({ _id: body.subjectId, deletedAt: null }).select('studentIds').lean(),
-        body.groupId ? GroupModel.findOne({ _id: body.groupId, deletedAt: null }).select('studentIds').lean() : null,
-      ]);
-      for (const id of [...(materiaLegada?.studentIds ?? []), ...(grupoLegado?.studentIds ?? [])]) {
-        matriculados.add(String(id));
-      }
-    }
-    const sinMatricula = ids.filter(id => !matriculados.has(id));
+    const sinMatricula = await estudiantesSinMatricula({
+      ids,
+      subjectId: body.subjectId,
+      groupId: body.groupId,
+      period: body.period,
+    });
     if (sinMatricula.length > 0) {
       return res.status(400).json({
         ok: false,
@@ -242,49 +234,7 @@ attendanceRouter.post('/bulk', requireRole('ADMIN', 'PROFESSOR'), async (req, re
       });
     }
 
-    const schedule = body.scheduleId
-      ? await ScheduleModel.findOne({ _id: body.scheduleId, deletedAt: null }).lean()
-      : null;
-    const durationMinutes = body.durationMinutes ?? Number(schedule?.durationMinutes ?? 90);
-
-    type OperacionLote = Parameters<typeof AttendanceModel.bulkWrite>[0][number];
-
-    const subjectId = new Types.ObjectId(body.subjectId);
-    const teacherId = new Types.ObjectId(body.teacherId);
-    const groupId = body.groupId ? new Types.ObjectId(body.groupId) : undefined;
-    const scheduleId = body.scheduleId ? new Types.ObjectId(body.scheduleId) : undefined;
-
-    const resultado = await AttendanceModel.bulkWrite(
-      body.registros.map<OperacionLote>(registro => ({
-        updateOne: {
-          filter: {
-            studentId: new Types.ObjectId(registro.studentId),
-            subjectId,
-            date: body.date,
-          },
-          update: {
-            $set: {
-              studentId: new Types.ObjectId(registro.studentId),
-              subjectId,
-              ...(groupId ? { groupId } : {}),
-              ...(scheduleId ? { scheduleId } : {}),
-              teacherId,
-              period: body.period,
-              date: body.date,
-              durationMinutes,
-              present: registro.present,
-              lateMinutes: registro.lateMinutes,
-              notes: registro.notes,
-              origen: 'MANUAL',
-            },
-          },
-          upsert: true,
-        },
-      })),
-      // Sin orden: un registro que choque no debe frenar los siguientes, y el
-      // resultado dice cuántos entraron de verdad.
-      { ordered: false }
-    );
+    const { durationMinutes, creados, actualizados } = await guardarListaDeClase(body);
 
     // Una entrada de auditoría por la clase, no cuarenta: lo que ocurrió fue
     // "se pasó lista", y cuarenta filas idénticas esconden esa única acción.
@@ -314,8 +264,8 @@ attendanceRouter.post('/bulk', requireRole('ADMIN', 'PROFESSOR'), async (req, re
     res.status(201).json({
       ok: true,
       total: body.registros.length,
-      creados: resultado.upsertedCount,
-      actualizados: resultado.modifiedCount,
+      creados,
+      actualizados,
     });
   } catch (err) {
     next(err);
@@ -340,7 +290,7 @@ attendanceRouter.get('/summary/:studentId', requireRole('ADMIN', 'PROFESSOR', 'C
     if (req.user?.role === 'STUDENT' && req.user.studentId !== studentId) {
       return res.status(403).json({ ok: false, message: 'Forbidden' });
     }
-    const items = await AttendanceModel.find(filtro).lean();
+    const items = await asistenciaDeEstudiante(filtro);
     // La función del dominio y no una cuenta propia: esta tenía su propia
     // fórmula y, con las excusas, habría contado como falta lo justificado.
     const resumen = calcularAsistencia(

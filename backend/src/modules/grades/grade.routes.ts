@@ -2,10 +2,6 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { exigirPeriodoAbierto } from '../../shared/period-guard.js';
 import * as campo from '../../shared/validation.js';
-import { GradeModel } from '../../models/grade.model.js';
-import { StudentModel } from '../../models/student.model.js';
-import { SubjectModel } from '../../models/subject.model.js';
-import { EnrollmentModel } from '../../models/enrollment.model.js';
 import { identificar, requireRole } from '../../middlewares/auth.js';
 import { auditChange } from '../../shared/audit.js';
 import { emitToUser } from '../../shared/socket.js';
@@ -14,6 +10,7 @@ import { filtroDeListado } from '../../domains/scope/professor-scope.js';
 import { acotarPorAlcance, dentroDelAlcanceDePrograma } from '../../domains/scope/program-scope.js';
 import {
   calcularNotaFinal,
+  resumirGrupo,
   corteDisponible,
   type NotaComponente,
   type CorteNumero,
@@ -21,6 +18,20 @@ import {
 } from '../../domains/grading/grading.service.js';
 import { resolverPeso } from '../../domains/grading/plantilla-notas.js';
 import { estructuraDeEstudiante, estructuraDelCorte } from './grade-templates.service.js';
+import {
+  actualizarNota,
+  buscarNotaPorId,
+  buscarNotaViva,
+  darDeBajaNota,
+  estaMatriculadoEnMateria,
+  guardarNota,
+  identidadDeEstudiantes,
+  listarNotas,
+  matriculasParaPendientes,
+  notasParaConsolidado,
+  notasPreviasDelEstudiante,
+  notasYMateriasParaPendientes,
+} from './grade.service.js';
 
 export const gradeRouter = Router();
 gradeRouter.use(identificar);
@@ -71,10 +82,7 @@ gradeRouter.get('/', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR', 'STUDENT')
     const filter = filtroDeListado(req.query, req.user, {}, req.alcance);
     const pagina = campo.paginacionCon(1000).parse(req.query);
     const { skip, limit } = campo.saltoYTope(pagina);
-    const [items, total] = await Promise.all([
-      GradeModel.find(filter).sort({ studentId: 1, corte: 1 }).skip(skip).limit(limit).lean(),
-      GradeModel.countDocuments(filter),
-    ]);
+    const [items, total] = await listarNotas(filter, { skip, limit });
     res.json(campo.respuestaPaginada(items, total, pagina));
   } catch (err) {
     next(err);
@@ -110,18 +118,18 @@ gradeRouter.get('/consolidado', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR',
       req.alcance,
     );
 
-    const delGrupo = query.groupId
-      ? new Set(
-          await getEnrolledStudentIds({
-            subjectId: query.subjectId,
-            groupId: query.groupId,
-            period: query.period,
-            professorId: req.user?.role === 'PROFESSOR' ? req.user.id : undefined,
-          }),
-        )
+    // La matrícula del grupo se pide una vez y sirve para las dos cosas: acotar
+    // las notas (en la consulta, no después en memoria) y completar la lista
+    // con quien aún no tiene notas.
+    const matriculaDelGrupo = query.groupId
+      ? await getEnrolledStudentIds({
+          subjectId: query.subjectId,
+          groupId: query.groupId,
+          period: query.period,
+          professorId: req.user?.role === 'PROFESSOR' ? req.user.id : undefined,
+        })
       : null;
-    const grades = (await GradeModel.find(filter).lean())
-      .filter(grade => !delGrupo || delGrupo.has(String(grade.studentId)));
+    const grades = await notasParaConsolidado(filter, matriculaDelGrupo);
 
     // Agrupar por estudiante.
     const porEstudiante = new Map<string, typeof grades>();
@@ -142,7 +150,7 @@ gradeRouter.get('/consolidado', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR',
       || dentroDelAlcanceDePrograma(req.alcance, 'groupIds', query.groupId);
     if ((query.subjectId || query.groupId) && req.user?.role !== 'STUDENT' && materiaEnAlcance && grupoEnAlcance) {
       const isProfessor = req.user?.role === 'PROFESSOR';
-      const enrolled = await getEnrolledStudentIds({
+      const enrolled = matriculaDelGrupo ?? await getEnrolledStudentIds({
         subjectId: query.subjectId,
         groupId: query.groupId,
         period: query.period,
@@ -155,9 +163,7 @@ gradeRouter.get('/consolidado', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR',
       }
     }
 
-    const students = await StudentModel.find({ _id: { $in: studentIds } })
-      .select('code fullName')
-      .lean();
+    const students = await identidadDeEstudiantes(studentIds);
     const studentMap = new Map(students.map(s => [String(s._id), s]));
 
     const items = studentIds
@@ -174,7 +180,9 @@ gradeRouter.get('/consolidado', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR',
       })
       .sort((a, b) => a.fullName.localeCompare(b.fullName));
 
-    res.json({ ok: true, period: query.period, items });
+    // Las cifras de cabecera van calculadas: los dos clientes las sacaban
+    // cada uno a su manera y daban dos promedios distintos del mismo grupo.
+    res.json({ ok: true, period: query.period, items, resumen: resumirGrupo(items) });
   } catch (err) {
     next(err);
   }
@@ -214,9 +222,7 @@ gradeRouter.get('/pendientes', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'),
       matriculaFiltro = acotarPorAlcance(matriculaFiltro, 'subjectId', req.alcance.subjectIds);
     }
 
-    const matriculas = await EnrollmentModel.find(matriculaFiltro)
-      .select('studentId subjectId')
-      .lean();
+    const matriculas = await matriculasParaPendientes(matriculaFiltro);
 
     if (!matriculas.length) {
       return res.json({ ok: true, period: query.period, items: [] });
@@ -231,10 +237,7 @@ gradeRouter.get('/pendientes', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'),
     };
     if (req.user?.role === 'PROFESSOR') notasFiltro.teacherId = req.user.id;
 
-    const [notas, materias] = await Promise.all([
-      GradeModel.find(notasFiltro).select('studentId subjectId corte componentType').lean(),
-      SubjectModel.find({ _id: { $in: subjectIds } }).select('name code').lean(),
-    ]);
+    const [notas, materias] = await notasYMateriasParaPendientes(notasFiltro, subjectIds);
 
     const nombrePorMateria = new Map(materias.map(m => [String(m._id), m]));
 
@@ -325,23 +328,9 @@ gradeRouter.post('/', requireRole('ADMIN', 'PROFESSOR'), async (req, res, next) 
       if (body.groupId && !scope.groupIds.includes(body.groupId)) return res.status(403).json({ ok: false, message: 'Group not assigned' });
 
       // Verificar que el estudiante esté formalmente matriculado en esta materia concreta
-      const matriculado = await EnrollmentModel.exists({
-        studentId: body.studentId,
-        subjectId: body.subjectId,
-        period: body.period,
-        ...(body.groupId ? { groupId: body.groupId } : {}),
-        deletedAt: null,
-        enrollmentStatus: 'ACTIVE',
-      });
+      const matriculado = await estaMatriculadoEnMateria(body);
       if (!matriculado) {
-        const legacySubject = await SubjectModel.exists({
-          _id: body.subjectId,
-          studentIds: body.studentId,
-          deletedAt: null,
-        });
-        if (!legacySubject) {
-          return res.status(403).json({ ok: false, message: 'El estudiante no está matriculado en esta materia.' });
-        }
+        return res.status(403).json({ ok: false, message: 'El estudiante no está matriculado en esta materia.' });
       }
     }
 
@@ -353,19 +342,14 @@ gradeRouter.post('/', requireRole('ADMIN', 'PROFESSOR'), async (req, res, next) 
       componentType: body.componentType,
       label: body.label,
     };
-    const before = await GradeModel.findOne({ ...key, deletedAt: null }).lean();
+    const before = await buscarNotaViva(key);
 
     // Los cortes se capturan en orden: el 2 exige el 1 completo y el 3 el 2.
     // Solo para notas NUEVAS: corregir una que ya existe no abre ningún corte,
     // y bloquearla dejaría un error inarreglable si el corte anterior perdió
     // una nota después. La importación masiva va por /bulk y queda exenta.
     if (!before && body.corte > 1) {
-      const previas = await GradeModel.find({
-        studentId: body.studentId,
-        subjectId: body.subjectId,
-        period: body.period,
-        deletedAt: null,
-      }).lean();
+      const previas = await notasPreviasDelEstudiante(body.studentId, body.subjectId, body.period);
       const gate = corteDisponible(aNotasComponente(previas), body.corte as CorteNumero);
       if (!gate.disponible) {
         return res.status(409).json({ ok: false, codigo: 'CORTE_BLOQUEADO', message: gate.motivo });
@@ -389,15 +373,7 @@ gradeRouter.post('/', requireRole('ADMIN', 'PROFESSOR'), async (req, res, next) 
       body.label,
     );
 
-    const item = await GradeModel.findOneAndUpdate(
-      key,
-      // Idempotente ante una repetición y ante una nota borrada con la misma
-      // clave: `before` solo mira las vivas, así que el upsert tiene que
-      // revivirla. Sin esto devolvía 201 y la nota seguía borrada, que es lo
-      // que ve una escritura diferida que llega después de un DELETE.
-      { $set: { ...datos, weight, deletedAt: null, status: 'ACTIVE' } },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
+    const item = await guardarNota(key, { ...datos, weight });
     await auditChange({
       actorId: req.user?.id,
       action: before ? 'UPDATE' : 'CREATE',
@@ -421,12 +397,12 @@ gradeRouter.patch('/:id', requireRole('ADMIN', 'PROFESSOR'), async (req, res, ne
       label: z.string().min(1).optional(),
       weight: pesoSchema.optional(),
     }).parse(req.body);
-    const before = await GradeModel.findById(req.params.id).lean();
+    const before = await buscarNotaPorId(String(req.params.id));
     if (req.user?.role === 'PROFESSOR' && before?.teacherId && String(before.teacherId) !== req.user.id) {
       return res.status(403).json({ ok: false, message: 'Forbidden' });
     }
     if (before?.period) await exigirPeriodoAbierto(String(before.period), 'grade');
-    const item = await GradeModel.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, { $set: body }, { new: true });
+    const item = await actualizarNota(String(req.params.id), body);
     if (!item) return res.status(404).json({ ok: false, message: 'Not found' });
     await auditChange({ actorId: req.user?.id, action: 'UPDATE', entity: 'Nota', entityId: item.id, before, after: item.toObject() });
     emitToUser(String(item.teacherId), 'sync:update', { entity: 'grade', action: 'update', id: item.id });
@@ -438,16 +414,12 @@ gradeRouter.patch('/:id', requireRole('ADMIN', 'PROFESSOR'), async (req, res, ne
 
 gradeRouter.delete('/:id', requireRole('ADMIN', 'PROFESSOR'), async (req, res, next) => {
   try {
-    const before = await GradeModel.findById(req.params.id).lean();
+    const before = await buscarNotaPorId(String(req.params.id));
     if (req.user?.role === 'PROFESSOR' && before?.teacherId && String(before.teacherId) !== req.user.id) {
       return res.status(403).json({ ok: false, message: 'Forbidden' });
     }
     if (before?.period) await exigirPeriodoAbierto(String(before.period), 'grade');
-    const item = await GradeModel.findOneAndUpdate(
-      { _id: req.params.id, deletedAt: null },
-      { $set: { deletedAt: new Date(), status: 'DELETED' } },
-      { new: true }
-    );
+    const item = await darDeBajaNota(String(req.params.id));
     if (!item) return res.status(404).json({ ok: false, message: 'Not found' });
     await auditChange({ actorId: req.user?.id, action: 'DELETE', entity: 'Nota', entityId: item.id, before });
     emitToUser(String(item.teacherId), 'sync:update', { entity: 'grade', action: 'delete', id: item.id });

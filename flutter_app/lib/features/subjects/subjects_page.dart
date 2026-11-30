@@ -65,7 +65,7 @@ class _SubjectsPageState extends ConsumerState<SubjectsPage> {
     final period = ref.watch(selectedPeriodProvider);
     // El backend solo deja crear materias a ADMIN y PROFESSOR; ofrecer el
     // botón a otro rol sería regalar un 403.
-    final rol = ref.watch(authControllerProvider).user?.role;
+    final rol = ref.watch(authControllerProvider.select((s) => s.user?.role));
     final puedeCrear = rol == 'ADMIN' || rol == 'PROFESSOR';
 
     return Scaffold(

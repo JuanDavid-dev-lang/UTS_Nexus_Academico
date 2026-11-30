@@ -101,11 +101,29 @@ export const consolidatedRowSchema = z.object({
 });
 export type ConsolidatedRow = z.infer<typeof consolidatedRowSchema>;
 
+/**
+ * Cifras de cabecera del grupo, calculadas por el servidor (`resumirGrupo`).
+ * `promedio` es `null` cuando nadie tiene notas todavía. Un servidor anterior
+ * no lo manda: la pantalla enseña entonces «—» en vez de calcularlo aquí.
+ */
+export const resumenDelGrupoSchema = z.object({
+  estudiantes: z.number(),
+  conNotas: z.number(),
+  promedio: z.number().nullable(),
+  aprobados: z.number(),
+  reprobados: z.number(),
+  completos: z.number(),
+});
+export type ResumenDelGrupo = z.infer<typeof resumenDelGrupoSchema>;
+
 export const consolidatedResponseSchema = z.object({
   ok: z.literal(true),
   period: z.string(),
   items: z.array(consolidatedRowSchema),
+  resumen: resumenDelGrupoSchema.nullable().optional().default(null),
 });
+
+export type Consolidado = { items: ConsolidatedRow[]; resumen: ResumenDelGrupo | null };
 
 /**
  * Lo que falta por calificar, por materia y corte.

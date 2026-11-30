@@ -1,13 +1,22 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import * as campo from '../../shared/validation.js';
-import { AnnouncementModel } from '../../models/announcement.model.js';
-import { ProfessorModel } from '../../models/professor.model.js';
 import { identificar, requireRole } from '../../middlewares/auth.js';
 import { auditChange } from '../../shared/audit.js';
 import { emitSync } from '../../shared/socket.js';
 import { FACULTADES, NIVELES, PROGRAMAS, SEDES } from '../../domains/catalog/uts.js';
 import { notificarAviso } from './announcement-notify.service.js';
+import {
+  actualizarAviso,
+  buscarAviso,
+  contarDestinatarios,
+  crearAviso,
+  eliminarAviso,
+  fichaDeDocente,
+  listarAvisos,
+  marcarAvisoLeido,
+  reclamarReparto,
+} from './announcement.service.js';
 import { esRolPorPrograma } from '../../shared/types.js';
 import {
   errorDeFechasDeAviso,
@@ -76,9 +85,7 @@ announcementRouter.get('/', requireRole(...CON_SESION), async (req, res, next) =
         ],
       };
     } else if (!esGestor) {
-      const ficha = await ProfessorModel.findOne({ userId: req.user?.id, deletedAt: null })
-        .select('sede facultad programas')
-        .lean();
+      const ficha = await fichaDeDocente(req.user?.id);
       filtro = alcanceDe(ficha);
     }
 
@@ -87,24 +94,7 @@ announcementRouter.get('/', requireRole(...CON_SESION), async (req, res, next) =
     const yo = String(req.user?.id ?? '');
     const ahora = new Date();
 
-    // `sinLeer` se cuenta contra el filtro completo, no contra la página: el
-    // contador de la campana tiene que decir cuántos avisos hay sin leer, no
-    // cuántos de los que caben en la primera página.
-    const [items, total, sinLeer] = await Promise.all([
-      AnnouncementModel.find(filtro)
-        .populate('autorId', 'fullName')
-        .sort({ fijado: -1, publicadoEn: -1 })
-        .skip(skip)
-        .limit(limit)
-        .lean(),
-      AnnouncementModel.countDocuments(filtro),
-      // Un programado no cuenta como «sin leer»: todavía no lo puede leer nadie.
-      AnnouncementModel.countDocuments({
-        ...filtro,
-        publicadoEn: { $lte: ahora },
-        leidoPor: { $ne: req.user?.id },
-      }),
-    ]);
+    const { items, total, sinLeer } = await listarAvisos(filtro, skip, limit, req.user?.id);
 
     res.json({
       ...campo.respuestaPaginada(
@@ -142,25 +132,6 @@ const cuerpo = z.object({
 });
 
 /**
- * Docentes que pueden llegar a leer un aviso.
- *
- * No es `estado: 'APROBADO'`: las fichas anteriores a que existiera ese campo
- * no lo tienen, y `$eq` no encuentra lo que falta. Como el login solo cierra el
- * paso a `PENDIENTE` y `RECHAZADO`, ese es el criterio que de verdad decide, y
- * `$nin` sí incluye a quien no tiene el campo.
- */
-const DOCENTES_ACTIVOS = { deletedAt: null, estado: { $nin: ['PENDIENTE', 'RECHAZADO'] } };
-
-/** Filtro sobre las fichas de docente equivalente al alcance de un aviso. */
-function docentesEnAlcance(alcance: { sedes: string[]; facultades: string[]; programas: string[] }) {
-  const filtro: Record<string, unknown> = { ...DOCENTES_ACTIVOS };
-  if (alcance.sedes.length) filtro.sede = { $in: alcance.sedes };
-  if (alcance.facultades.length) filtro.facultad = { $in: alcance.facultades };
-  if (alcance.programas.length) filtro.programas = { $in: alcance.programas };
-  return filtro;
-}
-
-/**
  * Cuántos docentes recibirían un aviso con este alcance.
  *
  * Existe porque los tres criterios se combinan con Y y eso se nota tarde: se
@@ -174,10 +145,7 @@ announcementRouter.post('/destinatarios', requireRole('ADMIN'), async (req, res,
       .pick({ sedes: true, facultades: true, programas: true })
       .parse(req.body ?? {});
 
-    const [alcanzados, total] = await Promise.all([
-      ProfessorModel.countDocuments(docentesEnAlcance(alcance)),
-      ProfessorModel.countDocuments(DOCENTES_ACTIVOS),
-    ]);
+    const { alcanzados, total } = await contarDestinatarios(alcance);
 
     res.json({ ok: true, alcanzados, total });
   } catch (err) {
@@ -204,9 +172,9 @@ type DatosDeReparto = {
  * programador de tareas lo recogió a la vez, solo uno de los dos reparte.
  */
 function repartirAhora(id: string, datos: DatosDeReparto): void {
-  void AnnouncementModel.updateOne({ _id: id, notificadoEn: null }, { $set: { notificadoEn: new Date() } })
-    .then(resultado => {
-      if (resultado.modifiedCount === 0) return undefined;
+  void reclamarReparto(id)
+    .then(reclamado => {
+      if (!reclamado) return undefined;
       return notificarAviso({ id, ...datos });
     })
     .catch(error => {
@@ -221,7 +189,7 @@ announcementRouter.post('/', requireRole('ADMIN'), async (req, res, next) => {
     const errorFechas = errorDeFechasDeAviso(datos.publicadoEn, datos.expiraEn);
     if (errorFechas) return res.status(400).json({ ok: false, message: errorFechas });
 
-    const item = await AnnouncementModel.create({ ...datos, autorId: req.user?.id });
+    const item = await crearAviso({ ...datos, autorId: req.user?.id });
 
     await auditChange({
       actorId: req.user?.id,
@@ -264,7 +232,7 @@ announcementRouter.patch('/:id', requireRole('ADMIN'), async (req, res, next) =>
   try {
     const datos = cuerpo.partial().parse(req.body);
 
-    const antes = await AnnouncementModel.findOne({ _id: req.params.id, deletedAt: null }).lean();
+    const antes = await buscarAviso(String(req.params.id));
     if (!antes) return res.status(404).json({ ok: false, message: 'Aviso no encontrado.' });
 
     const ahora = new Date();
@@ -284,11 +252,7 @@ announcementRouter.patch('/:id', requireRole('ADMIN'), async (req, res, next) =>
     const errorFechas = errorDeFechasDeAviso(publicadoEn, expiraEn);
     if (errorFechas) return res.status(400).json({ ok: false, message: errorFechas });
 
-    const item = await AnnouncementModel.findOneAndUpdate(
-      { _id: req.params.id, deletedAt: null },
-      { $set: datos },
-      { new: true },
-    ).populate('autorId', 'fullName');
+    const item = await actualizarAviso(String(req.params.id), datos);
     if (!item) return res.status(404).json({ ok: false, message: 'Aviso no encontrado.' });
 
     await auditChange({
@@ -328,12 +292,7 @@ announcementRouter.patch('/:id', requireRole('ADMIN'), async (req, res, next) =>
 // solo la hace valer como coordinación al leer.
 announcementRouter.post('/:id/leido', requireRole(...CON_SESION, 'SECRETARY'), async (req, res, next) => {
   try {
-    const item = await AnnouncementModel.findOneAndUpdate(
-      { _id: req.params.id, deletedAt: null },
-      // $addToSet y no $push: abrir el aviso dos veces no cuenta como dos.
-      { $addToSet: { leidoPor: req.user?.id } },
-      { new: true },
-    );
+    const item = await marcarAvisoLeido(String(req.params.id), req.user?.id);
     if (!item) return res.status(404).json({ ok: false, message: 'Aviso no encontrado.' });
 
     emitSync('sync:update', { entity: 'announcement', action: 'update', id: item.id });
@@ -345,11 +304,7 @@ announcementRouter.post('/:id/leido', requireRole(...CON_SESION, 'SECRETARY'), a
 
 announcementRouter.delete('/:id', requireRole('ADMIN'), async (req, res, next) => {
   try {
-    const item = await AnnouncementModel.findOneAndUpdate(
-      { _id: req.params.id, deletedAt: null },
-      { $set: { deletedAt: new Date(), status: 'DELETED' } },
-      { new: true },
-    );
+    const item = await eliminarAviso(String(req.params.id));
     if (!item) return res.status(404).json({ ok: false, message: 'Aviso no encontrado.' });
 
     await auditChange({ actorId: req.user?.id, action: 'DELETE', entity: 'Aviso', entityId: item.id });

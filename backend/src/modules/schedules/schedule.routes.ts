@@ -1,16 +1,21 @@
 import { Router } from 'express';
 import { acotarPorAlcance } from '../../domains/scope/program-scope.js';
-import { Types } from 'mongoose';
 import multer from 'multer';
 import { z } from 'zod';
-import { ScheduleModel } from '../../models/schedule.model.js';
-import { SubjectModel } from '../../models/subject.model.js';
-import { GroupModel } from '../../models/group.model.js';
 import { identificar, requireRole } from '../../middlewares/auth.js';
 import { emitToUser } from '../../shared/socket.js';
 import { crearNotificacion, fechaCampus } from '../../shared/notify.js';
 import { getProfessorScope } from '../../shared/professor-scope.js';
 import { mlFetch } from '../../shared/ml-client.js';
+import {
+  actualizarFranja,
+  cancelarFranja,
+  confirmarImportacion,
+  crearFranja,
+  cruzarImportacion,
+  listarFranjas,
+  reordenarFranjas,
+} from './schedule.service.js';
 
 export const scheduleRouter = Router();
 scheduleRouter.use(identificar);
@@ -60,28 +65,8 @@ scheduleRouter.get('/', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), async 
     if (_req.alcance && !_req.alcance.total) {
       filter = acotarPorAlcance(filter, 'subjectId', _req.alcance.subjectIds);
     }
-    const items = await ScheduleModel.find(filter).sort({ order: 1, dayOfWeek: 1, startTime: 1 }).limit(200).lean();
-
-    // El nombre de la materia viaja con la franja: la pantalla de horario
-    // mostraba el ObjectId recortado porque no tenía con qué resolverlo.
-    const subjectIds = [...new Set(items.map(item => String(item.subjectId)).filter(Boolean))];
-    const materias = subjectIds.length
-      ? await SubjectModel.find({ _id: { $in: subjectIds } }).select('name code period').lean()
-      : [];
-    const porId = new Map(materias.map(materia => [String(materia._id), materia]));
-
-    res.json({
-      ok: true,
-      items: items.map(item => {
-        const materia = porId.get(String(item.subjectId));
-        return {
-          ...item,
-          subjectName: String(materia?.name ?? ''),
-          subjectCode: String(materia?.code ?? ''),
-          period: String(materia?.period ?? ''),
-        };
-      }),
-    });
+    const items = await listarFranjas(filter);
+    res.json({ ok: true, items });
   } catch (err) {
     next(err);
   }
@@ -109,7 +94,7 @@ scheduleRouter.post('/', requireRole('ADMIN', 'PROFESSOR'), async (req, res, nex
       return res.status(403).json({ ok: false, message: 'Forbidden' });
     }
 
-    const item = await ScheduleModel.create(body);
+    const item = await crearFranja(body);
     await avisarCambioDeHorario(String(item.teacherId), req.user?.id, 'Se agregó una clase a tu horario.');
     res.status(201).json({ ok: true, item });
   } catch (err) {
@@ -133,7 +118,7 @@ scheduleRouter.patch('/:id', requireRole('ADMIN', 'PROFESSOR'), async (req, res,
     // Sin esto, un docente podía mover la franja de otro conociendo su id.
     if (req.user?.role === 'PROFESSOR') filtro.teacherId = req.user.id;
 
-    const item = await ScheduleModel.findOneAndUpdate(filtro, { $set: body }, { new: true });
+    const item = await actualizarFranja(filtro, body);
     if (!item) return res.status(404).json({ ok: false, message: 'Not found' });
 
     await avisarCambioDeHorario(String(item.teacherId), req.user?.id, 'Una de tus clases cambió de horario o de aula.');
@@ -148,13 +133,8 @@ scheduleRouter.delete('/:id', requireRole('ADMIN', 'PROFESSOR'), async (req, res
     const filtro: Record<string, unknown> = { _id: req.params.id, deletedAt: null };
     if (req.user?.role === 'PROFESSOR') filtro.teacherId = req.user.id;
 
-    // Baja lógica: el índice único es sobre (materia, día, hora, docente), y
-    // borrar de verdad impediría distinguir "nunca existió" de "se canceló".
-    const item = await ScheduleModel.findOneAndUpdate(
-      filtro,
-      { $set: { deletedAt: new Date(), status: 'CANCELLED' } },
-      { new: true },
-    );
+    // Baja lógica (ver `cancelarFranja`).
+    const item = await cancelarFranja(filtro);
     if (!item) return res.status(404).json({ ok: false, message: 'Not found' });
 
     await avisarCambioDeHorario(String(item.teacherId), req.user?.id, 'Se retiró una clase de tu horario.');
@@ -173,11 +153,7 @@ scheduleRouter.post('/reorder', requireRole('ADMIN', 'PROFESSOR'), async (req, r
     const filtroBase: Record<string, unknown> = { deletedAt: null };
     if (req.user?.role === 'PROFESSOR') filtroBase.teacherId = req.user.id;
 
-    await Promise.all(
-      body.items.map(item =>
-        ScheduleModel.findOneAndUpdate({ ...filtroBase, _id: item.id }, { $set: { order: item.order } }, { new: true })
-      )
-    );
+    await reordenarFranjas(filtroBase, body.items);
 
     // Reordenar es cosmético: cambia cómo se lista, no cuándo es la clase. Se
     // sincroniza, pero no genera notificación.
@@ -194,14 +170,6 @@ const subirHorario = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 12 * 1024 * 1024 },
 });
-
-/** Minutos entre dos horas de pared, contando el minuto final (07:30-10:29 = 180). */
-function minutosDe(inicio: string, fin: string): number {
-  const [hi, mi] = inicio.split(':').map(Number);
-  const [hf, mf] = fin.split(':').map(Number);
-  const minutos = hf * 60 + mf - (hi * 60 + mi) + 1;
-  return Math.min(300, Math.max(30, minutos));
-}
 
 type SesionLeida = {
   codigo: string;
@@ -260,26 +228,14 @@ scheduleRouter.post(
         });
       }
 
-      // Cruce con lo que el docente ya tiene: qué materias existen y qué
-      // franjas ya están en su horario, para que la revisión diga la verdad
-      // («se creará» / «ya existe») en vez de descubrirse al confirmar.
+      // Cruce con lo que el docente ya tiene (ver `cruzarImportacion`).
       const codigos = [...new Set(lectura.sesiones.map(s => s.codigo))];
-      const filtroMaterias: Record<string, unknown> = {
-        code: { $in: codigos },
+      const { codigosExistentes, franjasExistentes } = await cruzarImportacion({
+        codigos,
         period: query.period,
-        deletedAt: null,
-      };
-      if (req.user?.role === 'PROFESSOR') filtroMaterias.professorId = req.user.id;
-      const materias = await SubjectModel.find(filtroMaterias).select('code').lean();
-      const codigosExistentes = new Set(materias.map(m => m.code));
-
-      const franjas = await ScheduleModel.find({
+        professorId: req.user?.role === 'PROFESSOR' ? req.user.id : undefined,
         teacherId: req.user!.id,
-        deletedAt: null,
-      })
-        .select('dayOfWeek startTime subjectId')
-        .lean();
-      const franjasExistentes = new Set(franjas.map(f => `${f.dayOfWeek}:${f.startTime}`));
+      });
 
       res.json({
         ok: true,
@@ -324,148 +280,8 @@ scheduleRouter.post('/import/confirm', requireRole('ADMIN', 'PROFESSOR'), async 
 
     const teacherId = req.user!.id;
 
-    /**
-     * Cuatro consultas, no trescientas.
-     *
-     * Esto era un `for` sobre las sesiones —hasta 60— con un `findOne` de
-     * materia, un `create` condicional de materia, otro de grupo, un `exists`
-     * de franja y un `findOneAndUpdate`, todos **encadenados**: cada uno
-     * esperaba al anterior. Contra Atlas, con unos 30 ms de ida y vuelta, son
-     * cerca de nueve segundos con la petición colgada sobre una ventana que el
-     * docente ya cerró.
-     *
-     * Es el mismo problema que `/enrollments/bulk` ya había resuelto —«un grupo
-     * de 40 eran 80 viajes en serie»— y que aquí se había quedado sin arreglar.
-     *
-     * Van en dos fases porque la segunda depende de la primera: una franja
-     * necesita el `_id` de su materia, y para las que se acaban de crear ese id
-     * no existía antes del `bulkWrite`.
-     */
-    const codigos = [...new Set(body.sesiones.map(sesion => sesion.codigo))];
-    /**
-     * `bulkWrite` **no castea los ids**, a diferencia de `find()`.
-     *
-     * Con `teacherId` en texto, el filtro no casa con el ObjectId guardado: el
-     * upsert no encuentra nada y **crea un duplicado** en vez de actualizar. No
-     * da error; deja dos materias iguales y un horario con las clases
-     * repetidas. Aquí lo cazó el tipado, pero solo porque el esquema declara el
-     * campo — es la trampa documentada en CLAUDE.md.
-     */
-    const docenteId = new Types.ObjectId(teacherId);
-
-    // ── Fase 1: materias ────────────────────────────────────────────────────
-    const materiasPrevias = await SubjectModel.find({
-      code: { $in: codigos },
-      period: body.period,
-      professorId: teacherId,
-      deletedAt: null,
-    })
-      .select('_id code')
-      .lean();
-    const yaExistian = new Set(materiasPrevias.map(materia => String(materia.code)));
-
-    // Una entrada por código, no por sesión: una materia con tres franjas
-    // semanales aparece tres veces en el cuerpo y es una sola materia.
-    const nuevas = codigos.filter(codigo => !yaExistian.has(codigo));
-    if (nuevas.length > 0) {
-      await SubjectModel.bulkWrite(
-        nuevas.map(codigo => ({
-          updateOne: {
-            filter: { code: codigo, period: body.period, professorId: docenteId, deletedAt: null },
-            update: {
-              $setOnInsert: {
-                code: codigo,
-                name: body.sesiones.find(sesion => sesion.codigo === codigo)!.nombre,
-                period: body.period,
-                professorId: docenteId,
-                credits: 0,
-              },
-            },
-            upsert: true,
-          },
-        })),
-        { ordered: false },
-      );
-    }
-
-    // Se releen para tener el `_id` de las recién creadas: `bulkWrite` no
-    // devuelve los documentos, solo el recuento.
-    const materias = await SubjectModel.find({
-      code: { $in: codigos },
-      period: body.period,
-      professorId: teacherId,
-      deletedAt: null,
-    })
-      .select('_id code')
-      .lean();
-    const idPorCodigo = new Map(materias.map(materia => [String(materia.code), materia._id]));
-    const materiasCreadas = materias.filter(materia => !yaExistian.has(String(materia.code))).length;
-
-    // ── Fase 2: grupos de las materias nuevas ───────────────────────────────
-    // El grupo nace con la materia, con el nombre del reporte (A194) o el
-    // código si el PDF no lo trajo: sin grupo no se puede matricular.
-    if (nuevas.length > 0) {
-      await GroupModel.bulkWrite(
-        nuevas.map(codigo => {
-          const sesion = body.sesiones.find(s => s.codigo === codigo)!;
-          const subjectId = idPorCodigo.get(codigo)!;
-          return {
-            updateOne: {
-              filter: { subjectId, professorId: docenteId, period: body.period, deletedAt: null },
-              update: {
-                $setOnInsert: {
-                  name: sesion.grupo || sesion.codigo,
-                  subjectId,
-                  professorId: docenteId,
-                  period: body.period,
-                },
-              },
-              upsert: true,
-            },
-          };
-        }),
-        { ordered: false },
-      );
-    }
-
-    // ── Fase 3: franjas ─────────────────────────────────────────────────────
-    const claves = body.sesiones.map(sesion => ({
-      subjectId: idPorCodigo.get(sesion.codigo)!,
-      dayOfWeek: sesion.dia,
-      startTime: sesion.horaInicio,
-      teacherId: docenteId,
-    }));
-
-    const franjasPrevias = await ScheduleModel.find({ $or: claves }).select('subjectId dayOfWeek startTime').lean();
-    const claveDeFranja = (subjectId: unknown, dia: number, hora: string) =>
-      `${String(subjectId)}|${dia}|${hora}`;
-    const existentes = new Set(
-      franjasPrevias.map(f => claveDeFranja(f.subjectId, Number(f.dayOfWeek), String(f.startTime))),
-    );
-
-    await ScheduleModel.bulkWrite(
-      body.sesiones.map((sesion, i) => ({
-        updateOne: {
-          filter: claves[i]!,
-          update: {
-            $set: {
-              endTime: sesion.horaFin,
-              durationMinutes: minutosDe(sesion.horaInicio, sesion.horaFin),
-              classroom: sesion.aula,
-              modality: /remot|virtual/i.test(sesion.aula) ? 'VIRTUAL' : 'PRESENTIAL',
-              deletedAt: null,
-            },
-          },
-          upsert: true,
-        },
-      })),
-      { ordered: false },
-    );
-
-    const franjasCreadas = body.sesiones.filter(
-      (sesion, i) => !existentes.has(claveDeFranja(claves[i]!.subjectId, sesion.dia, sesion.horaInicio)),
-    ).length;
-    const franjasActualizadas = body.sesiones.length - franjasCreadas;
+    const { materiasCreadas, franjasCreadas, franjasActualizadas, nuevas, idPorCodigo } =
+      await confirmarImportacion(teacherId, body.period, body.sesiones);
 
     // Los avisos van juntos y al final, no uno por sesión dentro del bucle:
     // importar un horario de 20 franjas emitía 40 eventos de socket, y cada uno

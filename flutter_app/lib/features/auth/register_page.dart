@@ -2,12 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../core/auth/password_policy.dart';
 import '../../core/network/api_error.dart';
 import './data/registro_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/ui_kit.dart';
-import '../usage/aviso_uso.dart';
+import 'widgets/partes_registro.dart';
+import 'widgets/seccion_registro.dart';
 
 /// Solicitud de registro de un docente.
 ///
@@ -261,140 +261,11 @@ class _RegisterPageState extends State<RegisterPage> {
       );
     }
 
-    if (_enviado != null) {
-      return Center(
-        child: SingleChildScrollView(
-          padding: AppSpacing.pagePadding,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
-            child: AppCard(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(
-                      color: SemanticTone.of(context, SemanticKind.success).bg,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.check_circle_outline,
-                      size: 38,
-                      color: SemanticTone.of(context, SemanticKind.success).fg,
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  StatusPill.success('Solicitud radicada', icon: Icons.check),
-                  const SizedBox(height: 12),
-                  Text(
-                    '¡Solicitud enviada!',
-                    style: AppType.h2,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _enviado!,
-                    style: AppType.body.copyWith(color: muted),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 20),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .surfaceContainerHighest
-                          .withValues(alpha: 0.5),
-                      borderRadius: BorderRadius.circular(
-                        AppSpacing.radiusCard,
-                      ),
-                      border: Border.all(color: Theme.of(context).dividerColor),
-                    ),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.info_outline,
-                          size: 18,
-                          color: Theme.of(context).colorScheme.primary,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'La administración revisará tu adscripción para autorizar el acceso. Te notificaremos a tu correo institucional.',
-                            style: AppType.caption.copyWith(color: muted),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed: () => context.go('/login'),
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(48),
-                    ),
-                    child: const Text('Volver al inicio de sesión'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
+    if (_enviado != null) return RegistroEnviadoCard(mensaje: _enviado!);
 
     final c = _catalogo;
     if (_error != null || c == null || !c.abierto) {
-      return Center(
-        child: Padding(
-          padding: AppSpacing.pagePadding,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 400),
-            child: AppCard(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.lock_clock_outlined,
-                    size: 48,
-                    color: Theme.of(context).colorScheme.error,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    _error ?? 'El registro está cerrado',
-                    style: AppType.h3,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    _error != null
-                        ? 'Revisa la dirección del servidor en la pantalla de acceso.'
-                        : 'La administración académica tiene cerrado el autorregistro en este momento. Contacta a tu coordinación.',
-                    style: AppType.body.copyWith(color: muted),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 24),
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      if (context.canPop()) {
-                        context.pop();
-                      } else {
-                        context.go('/login');
-                      }
-                    },
-                    icon: const Icon(Icons.arrow_back),
-                    label: const Text('Volver al inicio'),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
+      return RegistroCerradoCard(error: _error);
     }
 
     final todosVisibles = _facultad == null || _niveles.isEmpty
@@ -413,44 +284,7 @@ class _RegisterPageState extends State<RegisterPage> {
         padding: AppSpacing.pagePadding,
         children: [
           // Banner de cabecera
-          BrandSurface(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Icon(
-                    Icons.school_outlined,
-                    size: 28,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Únete a la docencia UTS',
-                        style: AppType.bodyStrong.copyWith(color: Colors.white),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Solicita tu cuenta institucional para gestionar tus notas y grupos.',
-                        style: AppType.caption.copyWith(
-                          color: Colors.white.withValues(alpha: 0.85),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
+          const BannerRegistro(),
           const SizedBox(height: 16),
 
           // SECCIÓN 1: DATOS PERSONALES
@@ -458,7 +292,7 @@ class _RegisterPageState extends State<RegisterPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _CabeceraSeccion(
+                CabeceraSeccion(
                   numero: '1',
                   icono: Icons.person_outline,
                   titulo: 'Datos personales',
@@ -518,7 +352,7 @@ class _RegisterPageState extends State<RegisterPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _CabeceraSeccion(
+                CabeceraSeccion(
                   numero: '2',
                   icono: Icons.location_city_outlined,
                   titulo: 'Dónde enseñas',
@@ -873,119 +707,23 @@ class _RegisterPageState extends State<RegisterPage> {
           const SizedBox(height: 16),
 
           // SECCIÓN 3: TU CUENTA
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _CabeceraSeccion(
-                  numero: '3',
-                  icono: Icons.lock_outline,
-                  titulo: 'Tu cuenta',
-                  subtitulo: 'Credenciales para ingresar al sistema',
-                ),
-                const SizedBox(height: 14),
-                TextFormField(
-                  controller: _email,
-                  keyboardType: TextInputType.emailAddress,
-                  autocorrect: false,
-                  decoration: const InputDecoration(
-                    labelText: 'Correo institucional',
-                    hintText: 'nombre@uts.edu.co',
-                    prefixIcon: Icon(Icons.mail_outline),
-                    isDense: true,
-                  ),
-                  validator: (v) =>
-                      RegExp(
-                        r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-                      ).hasMatch(v?.trim() ?? '')
-                      ? null
-                      : 'Escribe un correo institucional válido',
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  controller: _password,
-                  obscureText: _obscurePassword,
-                  decoration: InputDecoration(
-                    labelText: 'Contraseña',
-                    hintText: 'Crea una clave segura',
-                    prefixIcon: const Icon(Icons.key_outlined),
-                    isDense: true,
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                      ),
-                      tooltip: _obscurePassword
-                          ? 'Mostrar contraseña'
-                          : 'Ocultar contraseña',
-                      onPressed: () =>
-                          setState(() => _obscurePassword = !_obscurePassword),
-                    ),
-                  ),
-                  validator: (v) => revisarPassword(v ?? ''),
-                ),
-
-                // Badges dinámicos de cumplimiento de contraseña
-                if (_password.text.isNotEmpty) ...[
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      _PasswordBadge(
-                        texto: '10+ caracteres',
-                        cumplida: _password.text.length >= minPassword,
-                      ),
-                      _PasswordBadge(
-                        texto: 'Mayúscula',
-                        cumplida: RegExp(r'[A-Z]').hasMatch(_password.text),
-                      ),
-                      _PasswordBadge(
-                        texto: 'Minúscula',
-                        cumplida: RegExp(r'[a-z]').hasMatch(_password.text),
-                      ),
-                      _PasswordBadge(
-                        texto: 'Número',
-                        cumplida: RegExp(r'[0-9]').hasMatch(_password.text),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
+          SeccionCuenta(
+            email: _email,
+            password: _password,
+            obscurePassword: _obscurePassword,
+            onAlternarClave: () =>
+                setState(() => _obscurePassword = !_obscurePassword),
           ),
           const SizedBox(height: 24),
 
           // Aviso de uso y privacidad: visible y aceptado antes de enviar.
-          AppCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(avisoUsoTitulo, style: AppType.bodyStrong),
-                const SizedBox(height: AppSpacing.gapSm),
-                TextoAvisoUso(
-                  estilo: AppType.caption.copyWith(color: context.palette.muted),
-                ),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  value: _aceptaAvisoUso,
-                  onChanged: (v) => setState(() {
-                    _aceptaAvisoUso = v ?? false;
-                    _avisoSinMarcar = false;
-                  }),
-                  title: const Text('He leído el aviso de uso y privacidad'),
-                ),
-                if (_avisoSinMarcar)
-                  Text(
-                    'Lee el aviso de uso y privacidad y marca la casilla.',
-                    style: AppType.caption.copyWith(
-                      color: SemanticTone.of(context, SemanticKind.danger).fg,
-                    ),
-                  ),
-              ],
-            ),
+          AvisoUsoRegistro(
+            aceptado: _aceptaAvisoUso,
+            sinMarcar: _avisoSinMarcar,
+            onChanged: (v) => setState(() {
+              _aceptaAvisoUso = v;
+              _avisoSinMarcar = false;
+            }),
           ),
           const SizedBox(height: 24),
 
@@ -1019,106 +757,6 @@ class _RegisterPageState extends State<RegisterPage> {
             child: const Text('¿Ya tienes cuenta? Inicia sesión'),
           ),
           const SizedBox(height: 24),
-        ],
-      ),
-    );
-  }
-}
-
-class _CabeceraSeccion extends StatelessWidget {
-  final String numero;
-  final IconData icono;
-  final String titulo;
-  final String subtitulo;
-
-  const _CabeceraSeccion({
-    required this.numero,
-    required this.icono,
-    required this.titulo,
-    required this.subtitulo,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final muted = context.palette.muted;
-
-    return Row(
-      children: [
-        Container(
-          width: 28,
-          height: 28,
-          decoration: BoxDecoration(
-            color: Theme.of(
-              context,
-            ).colorScheme.primary.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          alignment: Alignment.center,
-          child: Text(
-            numero,
-            style: AppType.captionStrong.copyWith(
-              color: Theme.of(context).colorScheme.primary,
-            ),
-          ),
-        ),
-        const SizedBox(width: 10),
-        Icon(icono, size: 20, color: Theme.of(context).colorScheme.primary),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(titulo, style: AppType.bodyStrong),
-              Text(subtitulo, style: AppType.caption.copyWith(color: muted)),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _PasswordBadge extends StatelessWidget {
-  final String texto;
-  final bool cumplida;
-
-  const _PasswordBadge({required this.texto, required this.cumplida});
-
-  @override
-  Widget build(BuildContext context) {
-    final success = SemanticTone.of(context, SemanticKind.success);
-    final muted = context.palette.muted;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: cumplida
-            ? success.bg
-            : Theme.of(
-                context,
-              ).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-        borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-        border: Border.all(
-          color: cumplida ? success.border : Theme.of(context).dividerColor,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            cumplida ? Icons.check : Icons.circle_outlined,
-            size: 12,
-            color: cumplida ? success.fg : muted,
-          ),
-          const SizedBox(width: 4),
-          Text(
-            texto,
-            style: AppType.caption.copyWith(
-              fontSize: 11,
-              color: cumplida ? success.fg : muted,
-              fontWeight: cumplida ? FontWeight.w600 : FontWeight.normal,
-            ),
-          ),
         ],
       ),
     );

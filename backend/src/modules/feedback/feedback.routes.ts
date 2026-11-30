@@ -1,11 +1,17 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import * as campo from '../../shared/validation.js';
-import { FeedbackModel } from '../../models/feedback.model.js';
 import { identificar, requireRole } from '../../middlewares/auth.js';
 import { auditChange } from '../../shared/audit.js';
 import { emitToUser } from '../../shared/socket.js';
 import { crearNotificacion } from '../../shared/notify.js';
+import {
+  buscarSugerencia,
+  cambiarEstadoSugerencia,
+  crearSugerencia,
+  eliminarSugerencia,
+  listarSugerencias,
+} from './feedback.service.js';
 
 /**
  * Buzón de sugerencias y reportes de error de la aplicación.
@@ -39,7 +45,7 @@ feedbackRouter.post('/', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR', 'SECRE
     const datos = cuerpo.parse(req.body);
 
     // El autor sale de la sesión, nunca del body: nadie envía a nombre de otro.
-    const item = await FeedbackModel.create({ ...datos, autorId: req.user?.id });
+    const item = await crearSugerencia({ ...datos, autorId: req.user?.id });
 
     await auditChange({
       actorId: req.user?.id,
@@ -75,15 +81,7 @@ feedbackRouter.get('/', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), async 
 
     const pagina = campo.paginacionCon(200).parse(req.query);
     const { skip, limit } = campo.saltoYTope(pagina);
-    const [items, total] = await Promise.all([
-      FeedbackModel.find(filtro)
-        .populate('autorId', 'fullName')
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit)
-        .lean(),
-      FeedbackModel.countDocuments(filtro),
-    ]);
+    const { items, total } = await listarSugerencias(filtro, skip, limit);
     res.json(campo.respuestaPaginada(items, total, pagina));
   } catch (err) {
     next(err);
@@ -95,14 +93,10 @@ feedbackRouter.patch('/:id', requireRole('ADMIN'), async (req, res, next) => {
   try {
     const { estado } = z.object({ estado: z.enum(ESTADOS) }).parse(req.body);
 
-    const antes = await FeedbackModel.findOne({ _id: req.params.id, deletedAt: null }).lean();
+    const antes = await buscarSugerencia(String(req.params.id));
     if (!antes) return res.status(404).json({ ok: false, message: 'Sugerencia no encontrada.' });
 
-    const item = await FeedbackModel.findOneAndUpdate(
-      { _id: req.params.id, deletedAt: null },
-      { $set: { estado, revisadoPor: req.user?.id } },
-      { new: true }
-    );
+    const item = await cambiarEstadoSugerencia(String(req.params.id), estado, req.user?.id);
     if (!item) return res.status(404).json({ ok: false, message: 'Sugerencia no encontrada.' });
 
     await auditChange({
@@ -139,11 +133,7 @@ feedbackRouter.patch('/:id', requireRole('ADMIN'), async (req, res, next) => {
 
 feedbackRouter.delete('/:id', requireRole('ADMIN'), async (req, res, next) => {
   try {
-    const item = await FeedbackModel.findOneAndUpdate(
-      { _id: req.params.id, deletedAt: null },
-      { $set: { deletedAt: new Date(), status: 'DELETED' } },
-      { new: true }
-    );
+    const item = await eliminarSugerencia(String(req.params.id));
     if (!item) return res.status(404).json({ ok: false, message: 'Sugerencia no encontrada.' });
 
     await auditChange({ actorId: req.user?.id, action: 'DELETE', entity: 'FeedbackApp', entityId: item.id });

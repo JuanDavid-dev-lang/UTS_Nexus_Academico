@@ -72,7 +72,32 @@ export function createSocketServer(server: HttpServer) {
 const SALAS_ADMINISTRATIVAS = ['role:ADMIN', 'role:COORDINATOR', 'role:SECRETARY'];
 
 /** Sincronización institucional para todas las salas autenticadas, nunca sockets anónimos. */
+type OyenteDeSync = (payload: unknown) => void;
+const oyentesDeSync: OyenteDeSync[] = [];
+
+/**
+ * Avisa dentro del proceso de cada `sync:update` que sale. Lo usa la caché de
+ * `computeAcademicRecords()` para vaciarse cuando cambia una nota o una
+ * asistencia: el mismo evento que hace a los clientes volver a pedir los datos
+ * tiene que impedir que el servidor les conteste con los de hace un momento.
+ */
+export function alEmitirSync(oyente: OyenteDeSync): void {
+  oyentesDeSync.push(oyente);
+}
+
+function avisarSync(event: string, payload: unknown): void {
+  if (event !== 'sync:update') return;
+  for (const oyente of oyentesDeSync) {
+    try {
+      oyente(payload);
+    } catch {
+      // Un oyente que falla no puede impedir que el evento llegue a los clientes.
+    }
+  }
+}
+
 export function emitSync(event: string, payload: unknown) {
+  avisarSync(event, payload);
   io?.to('role:ADMIN')
     .to('role:COORDINATOR')
     .to('role:SECRETARY')
@@ -109,12 +134,14 @@ export function emitSoloAUsuario(userId: string, event: string, payload: unknown
 
 /** Emite un evento solo a un usuario concreto (y a admins/coordinadores). */
 export function emitToUser(userId: string, event: string, payload: unknown) {
+  avisarSync(event, payload);
   if (!io) return;
   io.to(`user:${userId}`).to(SALAS_ADMINISTRATIVAS).emit(event, payload);
 }
 
 /** Emite a varios usuarios (ej. un profesor y el estudiante afectado). */
 export function emitToUsers(userIds: string[], event: string, payload: unknown) {
+  avisarSync(event, payload);
   if (!io) return;
   const rooms = [...new Set(userIds)].map(id => `user:${id}`);
   io.to(rooms).to(SALAS_ADMINISTRATIVAS).emit(event, payload);

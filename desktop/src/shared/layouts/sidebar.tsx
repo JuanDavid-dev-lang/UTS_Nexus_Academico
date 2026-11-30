@@ -204,7 +204,7 @@ export function Sidebar({
   const esDirector = role === 'ADMIN' || role === 'COORDINATOR' || Boolean(perfil.data?.esDirectorTrabajoGrado);
 
   const isAdminMode = useIsAdminModeActive();
-  const { toggleAdminMode } = useAdminModeStore();
+  const toggleAdminMode = useAdminModeStore((s) => s.toggleAdminMode);
 
   function visible(item: NavItem) {
     if (role === 'ADMIN' && !isAdminMode) {

@@ -4,10 +4,12 @@ import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
 import * as campo from '../../shared/validation.js';
 import { exigirSesion, identificar, requireRole } from '../../middlewares/auth.js';
-import { GradeModel } from '../../models/grade.model.js';
-import { AttendanceModel } from '../../models/attendance.model.js';
-import { StudentModel } from '../../models/student.model.js';
-import { PredictionModel } from '../../models/prediction.model.js';
+import {
+  contarEstudiantes,
+  datosParaPrediccion,
+  guardarPrediccion,
+  notasDeEstudiante,
+} from './ai-datos.service.js';
 import { getProfessorScope } from '../../shared/professor-scope.js';
 import {
   calcularNotaFinal,
@@ -123,11 +125,7 @@ aiRouter.post('/predict', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), asyn
     }
     if (fueraDelPrograma(req.alcance, body)) return res.status(403).json({ ok: false, message: 'Fuera de tu alcance' });
 
-    const [grades, attendance, student] = await Promise.all([
-      GradeModel.find({ studentId: body.studentId, subjectId: body.subjectId, deletedAt: null }).lean(),
-      AttendanceModel.find({ studentId: body.studentId, subjectId: body.subjectId, deletedAt: null }).lean(),
-      StudentModel.findById(body.studentId).lean(),
-    ]);
+    const { grades, attendance, student } = await datosParaPrediccion(body.studentId, body.subjectId);
 
     // Usa el motor canónico: nada de fórmulas paralelas.
     const notas: NotaComponente[] = grades
@@ -171,7 +169,7 @@ aiRouter.post('/predict', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), asyn
       ],
     };
 
-    await PredictionModel.create({
+    await guardarPrediccion({
       studentId: body.studentId,
       subjectId: body.subjectId,
       teacherId: req.user?.id ?? body.studentId,
@@ -381,21 +379,22 @@ ${nota}`,
     }
 
     if (message.includes('promedio') && body.studentId && subjectId) {
-      const grades = await GradeModel.find({ studentId: body.studentId, subjectId, deletedAt: null }).lean();
+      const grades = await notasDeEstudiante(body.studentId, subjectId);
       const avg = grades.length ? grades.reduce((s, g) => s + g.score, 0) / grades.length : 0;
       return res.json({ ok: true, answer: `Promedio: ${avg.toFixed(2)}\n${fallbackNote}`, source: 'rules', emotion: 'offline', rubri });
     }
 
     if ((message.includes('riesgo') || message.includes('peligro')) && subjectId) {
-      const students = req.user?.role === 'PROFESSOR'
-        ? await StudentModel.find({ deletedAt: null, _id: { $in: (await getProfessorScope(req.user.id)).studentIds } }).lean()
+      const ids = req.user?.role === 'PROFESSOR'
+        ? (await getProfessorScope(req.user.id)).studentIds
         : req.alcance && !req.alcance.total
-          ? await StudentModel.find({ deletedAt: null, _id: { $in: req.alcance.studentIds } }).lean()
-          : await StudentModel.find({ deletedAt: null }).lean();
+          ? req.alcance.studentIds
+          : undefined;
+      const totalEstudiantes = await contarEstudiantes(ids);
       return res.json({
         ok: true,
         source: 'rules',
-        answer: `Riesgo evaluado para ${students.length} estudiantes. Usa /ai/predict por estudiante.\n${fallbackNote}`,
+        answer: `Riesgo evaluado para ${totalEstudiantes} estudiantes. Usa /ai/predict por estudiante.\n${fallbackNote}`,
         emotion: 'offline',
         rubri,
       });

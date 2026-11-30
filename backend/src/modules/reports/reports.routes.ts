@@ -1,12 +1,10 @@
 import { Router } from 'express';
 import ExcelJS from 'exceljs';
 import { identificar, requireRole } from '../../middlewares/auth.js';
-import { ConfigModel } from '../../models/config.model.js';
 import { auditChange } from '../../shared/audit.js';
 import { emitSync } from '../../shared/socket.js';
 import { CATALOGOS, construirFilas, construirFilasTexto } from './report-columns.js';
 import {
-  CLAVE_PLANTILLA,
   getPlantilla,
   plantillaSchema,
   resolverColumnas,
@@ -30,7 +28,9 @@ import {
   consolidadoOrdenado,
   filtrosDeConsulta,
   resolveMaps,
+  contarAsistencia,
   resumenGeneral,
+  guardarPlantillaDeReportes,
 } from './reports.service.js';
 
 /**
@@ -102,12 +102,7 @@ reportsRouter.put('/template', requireRole('ADMIN'), async (req, res, next) => {
   try {
     const plantilla = plantillaSchema.parse(req.body);
 
-    const antes = await ConfigModel.findOne({ key: CLAVE_PLANTILLA }).lean();
-    const item = await ConfigModel.findOneAndUpdate(
-      { key: CLAVE_PLANTILLA },
-      { $set: { key: CLAVE_PLANTILLA, value: plantilla, deletedAt: null } },
-      { upsert: true, new: true }
-    );
+    const { antes, item } = await guardarPlantillaDeReportes(plantilla);
 
     // Cambiar cómo se ven las actas que salen con membrete institucional es de
     // las cosas que hay que poder mirar después y saber quién la hizo.
@@ -136,8 +131,12 @@ reportsRouter.put('/template', requireRole('ADMIN'), async (req, res, next) => {
 reportsRouter.get('/preview/attendance', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), async (req, res, next) => {
   try {
     const filters = filtrosDeConsulta(req.query, req.user, req.alcance);
-    const [attendance, plantilla] = await Promise.all([
-      buscarAsistencia(filters, { date: -1 }),
+    // El tope va en la consulta: antes se traía toda la asistencia del filtro
+    // a memoria para enseñar 300 filas, y el total salía de `.length`.
+    const TOPE = 300;
+    const [attendance, total, plantilla] = await Promise.all([
+      buscarAsistencia(filters, { date: -1 }, TOPE),
+      contarAsistencia(filters),
       getPlantilla(),
     ]);
     // El diccionario de nombres se pide DESPUÉS de las filas, no en
@@ -145,14 +144,13 @@ reportsRouter.get('/preview/attendance', requireRole('ADMIN', 'PROFESSOR', 'COOR
     const maps = await resolveMaps(attendance);
 
     const columnas = resolverColumnas(plantilla, 'attendance');
-    const TOPE = 300;
-    const filas = construirFilasTexto(columnas, attendance.slice(0, TOPE), maps);
+    const filas = construirFilasTexto(columnas, attendance, maps);
     res.json({
       ok: true,
       headers: columnas.map(c => c.header),
       rows: filas,
-      total: attendance.length,
-      truncado: attendance.length > TOPE,
+      total,
+      truncado: total > TOPE,
     });
   } catch (err) {
     next(err);

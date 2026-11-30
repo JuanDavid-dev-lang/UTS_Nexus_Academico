@@ -4,13 +4,10 @@ import type { AlcanceDePrograma } from '../../domains/scope/program-scope.js';
 import bcrypt from 'bcryptjs';
 import rateLimit from 'express-rate-limit';
 import { z } from 'zod';
-import { UserModel } from '../../models/user.model.js';
-import { ProfessorModel } from '../../models/professor.model.js';
-import { ConfigModel } from '../../models/config.model.js';
-import { SessionModel } from '../../models/session.model.js';
 import { identificar, requireRole } from '../../middlewares/auth.js';
 import { auditChange } from '../../shared/audit.js';
 import { avisarDecisionRegistro } from './registration-notify.service.js';
+import * as registroService from './registration.service.js';
 import { emitToAdmins } from '../../shared/socket.js';
 import {
   FACULTADES,
@@ -49,14 +46,7 @@ import {
  */
 export const registrationRouter = Router();
 
-/** Clave del interruptor en la colección de configuración. */
-const CLAVE_REGISTRO = 'registro_docentes_abierto';
-
-async function registroAbierto(): Promise<boolean> {
-  const config = await ConfigModel.findOne({ key: CLAVE_REGISTRO }).lean();
-  // Cerrado por defecto: si nadie lo ha abierto nunca, no está abierto.
-  return config?.value === true;
-}
+const { CLAVE_REGISTRO, registroAbierto } = registroService;
 
 // ── Catálogo público ────────────────────────────────────────────────────────
 // Sin autenticación a propósito: el formulario de registro lo necesita antes de
@@ -201,14 +191,14 @@ registrationRouter.post('/', limiteSolicitudesTotal, limiteSolicitudesFallidas, 
     }
 
     // Se comprueban las dos unicidades por separado para poder decir cuál falla.
-    if (await UserModel.exists({ email: datos.email })) {
+    if (await registroService.existeCuentaConCorreo(datos.email)) {
       return res.status(409).json({ ok: false, message: 'Ya hay una cuenta con ese correo.' });
     }
-    if (await ProfessorModel.exists({ cedula: datos.cedula, deletedAt: null })) {
+    if (await registroService.existeFichaConCedula(datos.cedula)) {
       return res.status(409).json({ ok: false, message: 'Ya hay un registro con esa cédula.' });
     }
 
-    const usuario = await UserModel.create({
+    const usuario = await registroService.crearUsuario({
       email: datos.email,
       passwordHash: await bcrypt.hash(datos.password, 12),
       role: 'PROFESSOR',
@@ -224,7 +214,7 @@ registrationRouter.post('/', limiteSolicitudesTotal, limiteSolicitudesFallidas, 
     // quedaba sin ficha: el reintento recibía «Ya hay una cuenta con ese
     // correo» y el login, al no encontrar estado PENDIENTE, la dejaba entrar
     // sin que nadie la revisara.
-    const profesor = await ProfessorModel.create({
+    const profesor = await registroService.crearFichaOReversar({
       userId: usuario._id,
       cedula: datos.cedula,
       nombres: datos.nombres,
@@ -239,10 +229,7 @@ registrationRouter.post('/', limiteSolicitudesTotal, limiteSolicitudesFallidas, 
       institucionSolicitada: institucion.institucionSolicitada,
       // Nace pendiente: la cuenta existe pero todavía no abre nada.
       estado: 'PENDIENTE',
-    }).catch(async (err: unknown) => {
-      await UserModel.deleteOne({ _id: usuario._id }).catch(() => undefined);
-      throw err;
-    });
+    }, usuario._id);
 
     await auditChange({
       actorId: String(usuario._id),
@@ -292,11 +279,7 @@ registrationRouter.get('/estado', requireRole('ADMIN', 'COORDINATOR'), async (re
     res.json({
       ok: true,
       abierto: await registroAbierto(),
-      pendientes: await ProfessorModel.countDocuments({
-        estado: 'PENDIENTE',
-        deletedAt: null,
-        ...deSuInstitucion(req.alcance),
-      }),
+      pendientes: await registroService.contarPendientes(deSuInstitucion(req.alcance)),
     });
   } catch (err) {
     next(err);
@@ -308,11 +291,7 @@ registrationRouter.patch('/estado', requireRole('ADMIN'), async (req, res, next)
   try {
     const { abierto } = z.object({ abierto: z.boolean() }).parse(req.body);
 
-    const fila = await ConfigModel.findOneAndUpdate(
-      { key: CLAVE_REGISTRO },
-      { $set: { value: abierto } },
-      { upsert: true, new: true },
-    );
+    const fila = await registroService.guardarInterruptorDeRegistro(abierto);
 
     await auditChange({
       actorId: req.user?.id,
@@ -340,14 +319,7 @@ registrationRouter.get('/solicitudes', requireRole('ADMIN', 'COORDINATOR'), asyn
       .default('PENDIENTE')
       .parse(req.query.estado ?? 'PENDIENTE');
 
-    const items = await ProfessorModel.find({ estado, deletedAt: null, ...deSuInstitucion(req.alcance) })
-      .populate('userId', 'email fullName createdAt')
-      // Quien revisa necesita saber de qué institución es la solicitud, y si
-      // pidió una que aún no existe (`institucionSolicitada` sin vínculo).
-      .populate('institutionId', 'institutionId nombre sigla activa')
-      .sort({ createdAt: 1 })
-      .limit(300)
-      .lean();
+    const items = await registroService.listarSolicitudes(estado, deSuInstitucion(req.alcance));
 
     res.json({ ok: true, items });
   } catch (err) {
@@ -365,27 +337,13 @@ registrationRouter.patch('/solicitudes/:id', requireRole('ADMIN'), async (req, r
       })
       .parse(req.body);
 
-    const antes = await ProfessorModel.findOne({ _id: req.params.id, deletedAt: null }).lean();
+    const antes = await registroService.buscarSolicitud(String(req.params.id));
     if (!antes) return res.status(404).json({ ok: false, message: 'Solicitud no encontrada.' });
 
-    const item = await ProfessorModel.findOneAndUpdate(
-      { _id: req.params.id },
-      {
-        $set: {
-          estado: decision,
-          revisadoPor: req.user?.id,
-          revisadoEn: new Date(),
-          motivoRechazo: decision === 'RECHAZADO' ? motivo : '',
-        },
-      },
-      { new: true },
-    );
+    const item = await registroService.decidirSolicitud(String(req.params.id), decision, req.user?.id, motivo);
 
     if (decision === 'RECHAZADO') {
-      await SessionModel.updateMany(
-        { userId: antes.userId, revokedAt: null },
-        { $set: { revokedAt: new Date() } },
-      );
+      await registroService.revocarSesionesDeUsuario(antes.userId);
     }
 
     await auditChange({

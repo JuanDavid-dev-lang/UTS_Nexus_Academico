@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -36,7 +37,8 @@ class OfflineCache {
 
   /// Devuelve lo guardado y cuándo se guardó, o null si no hay o ya caducó.
   static Future<({Object? dato, DateTime guardadoEn})?> read(
-      String clave) async {
+    String clave,
+  ) async {
     final prefs = await SharedPreferences.getInstance();
     final crudo = prefs.getString('$_prefijo$clave');
     if (crudo == null) return null;
@@ -48,19 +50,36 @@ class OfflineCache {
     if (DateTime.now().difference(guardadoEn) > maxAntiguedad) return null;
 
     try {
-      return (dato: jsonDecode(crudo) as Object?, guardadoEn: guardadoEn);
+      return (dato: await _decodificar(crudo), guardadoEn: guardadoEn);
     } catch (_) {
       // Un JSON corrupto se trata como ausencia: no hay nada que recuperar.
       return null;
     }
   }
 
+  /// A partir de este tamaño el JSON se lee en otro isolate. El roster o el
+  /// consolidado de una materia grande pasan de 100 KB, y decodificarlos en el
+  /// hilo de la interfaz se nota como un salto al abrir la pantalla sin red.
+  /// Por debajo, arrancar el isolate cuesta más que decodificar. Solo se aplica
+  /// a la lectura: el resultado vuelve del isolate sin copiarse, mientras que
+  /// codificar en otro obligaría a copiar el objeto de ida y no ahorraría nada.
+  static const umbralIsolate = 50 * 1024;
+
+  static Future<Object?> _decodificar(String crudo) {
+    if (crudo.length < umbralIsolate) {
+      return Future.value(jsonDecode(crudo) as Object?);
+    }
+    return Isolate.run(() => jsonDecode(crudo) as Object?);
+  }
+
   /// Borra todo lo cacheado. Se llama al cerrar sesión: los datos de un docente
   /// no pueden quedar legibles para el siguiente que entre en el mismo teléfono.
   static Future<void> clear() async {
     final prefs = await SharedPreferences.getInstance();
-    final claves =
-        prefs.getKeys().where((k) => k.startsWith(_prefijo)).toList();
+    final claves = prefs
+        .getKeys()
+        .where((k) => k.startsWith(_prefijo))
+        .toList();
     for (final clave in claves) {
       await prefs.remove(clave);
     }
@@ -95,7 +114,6 @@ class Cached<T> {
 
   const Cached(this.data, {this.fromCache = false, this.cachedAt});
 }
-
 
 /// Lee una lista del servidor con respaldo en caché.
 ///

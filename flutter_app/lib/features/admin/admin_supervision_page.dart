@@ -4,14 +4,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth/auth_controller.dart';
-import '../../core/data/models.dart';
 import '../auth/data/registro_service.dart';
+import '../../core/data/academic_repository.dart';
 import '../../core/data/providers.dart';
 import '../../core/widgets/lista_progresiva.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/debounced_search_field.dart';
 import '../../core/widgets/session_menu.dart';
 import '../../core/widgets/ui_kit.dart';
+import 'widgets/estado_lista.dart';
+import 'widgets/ficha_campo.dart';
 
 /// Pantalla de Supervisión Global de Docentes y Cuentas para administradores.
 ///
@@ -29,34 +31,6 @@ class AdminSupervisionPage extends ConsumerStatefulWidget {
 /// Cuántos por página. Llena de sobra una pantalla de teléfono, así que la
 /// segunda se pide con el dedo ya en movimiento.
 const int _porPagina = 30;
-
-/// Acumulado y estado de paginación de una de las dos listas.
-class _EstadoLista {
-  List<Map<String, dynamic>> items = [];
-  int total = 0;
-  bool hayMas = false;
-  bool cargandoMas = false;
-  String? errorAlCargarMas;
-  int pagina = 1;
-
-  void reemplazar(PaginaDe<Map<String, dynamic>> p) {
-    items = p.items;
-    total = p.total;
-    hayMas = p.hasMore;
-    cargandoMas = false;
-    errorAlCargarMas = null;
-    pagina = 1;
-  }
-
-  void anadir(PaginaDe<Map<String, dynamic>> p) {
-    items = [...items, ...p.items];
-    total = p.total;
-    hayMas = p.hasMore;
-    cargandoMas = false;
-    errorAlCargarMas = null;
-    pagina += 1;
-  }
-}
 
 class _AdminSupervisionPageState extends ConsumerState<AdminSupervisionPage>
     with SingleTickerProviderStateMixin {
@@ -83,8 +57,8 @@ class _AdminSupervisionPageState extends ConsumerState<AdminSupervisionPage>
   ///
   /// Se guarda aquí y no en un provider porque esta pantalla es de estado
   /// local: el término, la pestaña activa y el rol seleccionado ya lo eran.
-  final _docentes = _EstadoLista();
-  final _cuentas = _EstadoLista();
+  final _docentes = EstadoLista();
+  final _cuentas = EstadoLista();
 
   @override
   void initState() {
@@ -333,15 +307,12 @@ class _AdminSupervisionPageState extends ConsumerState<AdminSupervisionPage>
                 ],
               ),
               const Divider(height: 24),
-              _FichaCampo(
-                label: 'Cédula / Documento',
-                valor: cedula.toString(),
-              ),
-              _FichaCampo(
+              FichaCampo(label: 'Cédula / Documento', valor: cedula.toString()),
+              FichaCampo(
                 label: 'Director de Trabajo de Grado',
                 valor: esDirector ? 'Sí (Habilitado)' : 'No',
               ),
-              _FichaCampo(
+              FichaCampo(
                 label: 'Programas asignados',
                 valor: programas.isNotEmpty
                     ? programas.join(', ')
@@ -398,16 +369,16 @@ class _AdminSupervisionPageState extends ConsumerState<AdminSupervisionPage>
               ),
               Text('Detalle de Cuenta', style: AppType.h3),
               const SizedBox(height: 12),
-              _FichaCampo(label: 'Nombre completo', valor: nombre.toString()),
-              _FichaCampo(label: 'Correo electrónico', valor: email.toString()),
-              _FichaCampo(label: 'Rol asignado', valor: role.toString()),
-              _FichaCampo(
+              FichaCampo(label: 'Nombre completo', valor: nombre.toString()),
+              FichaCampo(label: 'Correo electrónico', valor: email.toString()),
+              FichaCampo(label: 'Rol asignado', valor: role.toString()),
+              FichaCampo(
                 label: 'Programas de alcance',
                 valor: programas.isNotEmpty
                     ? programas.join(', ')
                     : 'Alcance total o sin restricción',
               ),
-              _FichaCampo(label: 'Identificador único', valor: id.toString()),
+              FichaCampo(label: 'Identificador único', valor: id.toString()),
               const SizedBox(height: 20),
               SizedBox(
                 width: double.infinity,
@@ -425,7 +396,9 @@ class _AdminSupervisionPageState extends ConsumerState<AdminSupervisionPage>
 
   @override
   Widget build(BuildContext context) {
-    final isAdmin = ref.watch(authControllerProvider).user?.role == 'ADMIN';
+    final isAdmin =
+        ref.watch(authControllerProvider.select((s) => s.user?.role)) ==
+        'ADMIN';
     final muted = context.palette.muted;
 
     if (!isAdmin) {
@@ -774,31 +747,6 @@ class _AdminSupervisionPageState extends ConsumerState<AdminSupervisionPage>
                 ),
               ],
             ),
-    );
-  }
-}
-
-class _FichaCampo extends StatelessWidget {
-  final String label;
-  final String valor;
-
-  const _FichaCampo({required this.label, required this.valor});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: AppType.caption.copyWith(color: context.palette.muted),
-          ),
-          const SizedBox(height: 2),
-          Text(valor, style: AppType.body),
-        ],
-      ),
     );
   }
 }

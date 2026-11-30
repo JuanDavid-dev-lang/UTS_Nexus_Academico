@@ -1,11 +1,18 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import * as campo from '../../shared/validation.js';
-import { GroupModel } from '../../models/group.model.js';
-import { SubjectModel } from '../../models/subject.model.js';
 import { identificar, requireRole } from '../../middlewares/auth.js';
 import { acotarPorAlcance } from '../../domains/scope/program-scope.js';
 import { emitToUser } from '../../shared/socket.js';
+import {
+  actualizarGrupo,
+  buscarGrupo,
+  buscarMateriaDeGrupo,
+  codigoDeMateriaDelGrupo,
+  crearGrupo,
+  darDeBajaGrupo,
+  listarGrupos,
+} from './group.service.js';
 
 export const groupRouter = Router();
 
@@ -51,11 +58,7 @@ groupRouter.get('/', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), async (_r
     if (_req.alcance && !_req.alcance.total) {
       filter = acotarPorAlcance(filter, '_id', _req.alcance.groupIds);
     }
-    const { skip, limit } = campo.saltoYTope(query);
-    const [items, total] = await Promise.all([
-      GroupModel.find(filter).sort({ period: -1, name: 1 }).skip(skip).limit(limit).lean(),
-      GroupModel.countDocuments(filter),
-    ]);
+    const [items, total] = await listarGrupos(filter, campo.saltoYTope(query));
     res.json(campo.respuestaPaginada(items, total, query));
   } catch (err) {
     next(err);
@@ -69,7 +72,7 @@ groupRouter.get('/:id', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), async 
     if (req.alcance && !req.alcance.total) {
       filter = acotarPorAlcance(filter, '_id', req.alcance.groupIds);
     }
-    const item = await GroupModel.findOne(filter).lean();
+    const item = await buscarGrupo(filter);
     if (!item) return res.status(404).json({ ok: false, message: 'Not found' });
     res.json({ ok: true, item });
   } catch (err) {
@@ -89,7 +92,7 @@ groupRouter.post('/', requireRole('ADMIN', 'PROFESSOR'), async (req, res, next) 
       period: campo.codigo.min(4),
     }).parse(req.body);
 
-    const subject = await SubjectModel.findById(body.subjectId).lean();
+    const subject = await buscarMateriaDeGrupo(body.subjectId);
     if (!subject) {
       return res.status(404).json({ ok: false, message: 'La materia no existe.' });
     }
@@ -107,7 +110,7 @@ groupRouter.post('/', requireRole('ADMIN', 'PROFESSOR'), async (req, res, next) 
       return res.status(400).json({ ok: false, message: 'Falta el docente del grupo.' });
     }
 
-    const item = await GroupModel.create({ ...body, professorId });
+    const item = await crearGrupo({ ...body, professorId });
     emitToUser(String(item.professorId), 'sync:update', { entity: 'group', action: 'create', id: item.id });
     res.status(201).json({ ok: true, item });
   } catch (err) {
@@ -127,17 +130,12 @@ groupRouter.patch('/:id', requireRole('ADMIN', 'PROFESSOR'), async (req, res, ne
     const filter: Record<string, unknown> = { _id: req.params.id, deletedAt: null };
     if (req.user?.role === 'PROFESSOR') filter.professorId = req.user.id;
     if (body.name) {
-      const actual = await GroupModel.findOne(filter).select('subjectId').lean();
-      const materia = actual ? await SubjectModel.findById(body.subjectId ?? actual.subjectId).select('code').lean() : null;
-      if (materia && mismoQueLaMateria(body.name, materia.code)) {
+      const codigoMateria = await codigoDeMateriaDelGrupo(filter, body.subjectId);
+      if (codigoMateria !== null && mismoQueLaMateria(body.name, codigoMateria)) {
         return res.status(400).json({ ok: false, message: MENSAJE_GRUPO_COMO_MATERIA });
       }
     }
-    const item = await GroupModel.findOneAndUpdate(
-      filter,
-      { $set: body },
-      { new: true }
-    );
+    const item = await actualizarGrupo(filter, body);
     if (!item) return res.status(404).json({ ok: false, message: 'Not found' });
     emitToUser(String(item.professorId), 'sync:update', { entity: 'group', action: 'update', id: item.id });
     res.json({ ok: true, item });
@@ -153,11 +151,7 @@ groupRouter.delete('/:id', requireRole('ADMIN', 'COORDINATOR'), async (req, res,
     if (req.alcance && !req.alcance.total) {
       filter = acotarPorAlcance(filter, '_id', req.alcance.groupIds);
     }
-    const item = await GroupModel.findOneAndUpdate(
-      filter,
-      { $set: { deletedAt: new Date(), status: 'DELETED' } },
-      { new: true }
-    );
+    const item = await darDeBajaGrupo(filter);
     if (!item) return res.status(404).json({ ok: false, message: 'Not found' });
     emitToUser(String(item.professorId), 'sync:update', { entity: 'group', action: 'delete', id: item.id });
     res.json({ ok: true });

@@ -4,7 +4,6 @@ import { createReadStream, existsSync } from 'node:fs';
 import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
-import { ThesisFormatModel } from '../../models/thesis-format.model.js';
 import { identificar, requireRole } from '../../middlewares/auth.js';
 import { requireDirector } from '../../middlewares/director.js';
 import { auditChange } from '../../shared/audit.js';
@@ -16,6 +15,13 @@ import {
   nombreEnDisco,
   nombreParaDescarga,
 } from '../../shared/uploads.js';
+import {
+  actualizarFormato,
+  buscarFormato,
+  crearFormato,
+  darDeBajaFormato,
+  listarFormatos,
+} from './thesis.service.js';
 
 /**
  * Repositorio de formatos oficiales de trabajo de grado.
@@ -108,7 +114,7 @@ thesisRouter.post(
       const filename = nombreEnDisco(tipo);
       await writeFile(path.join(CARPETA, filename), req.file.buffer);
 
-      const item = await ThesisFormatModel.create({
+      const item = await crearFormato({
         nombre: datos.nombre,
         descripcion: datos.descripcion,
         etapa: datos.etapa,
@@ -154,7 +160,7 @@ thesisRouter.get('/formatos', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), 
       filtro.$or = [{ nombre: patron }, { descripcion: patron }];
     }
 
-    const items = await ThesisFormatModel.find(filtro).sort({ etapa: 1, nombre: 1 }).limit(200).lean();
+    const items = await listarFormatos(filtro);
     res.json({ ok: true, items });
   } catch (err) {
     next(err);
@@ -164,7 +170,7 @@ thesisRouter.get('/formatos', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), 
 /** Descarga autenticada del archivo. */
 thesisRouter.get('/formatos/:id/archivo', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), requireDirector, async (req, res, next) => {
   try {
-    const item = await ThesisFormatModel.findOne({ _id: req.params.id, deletedAt: null }).lean();
+    const item = await buscarFormato(String(req.params.id));
     if (!item?.archivo?.filename) return res.status(404).json({ ok: false, message: 'Formato no encontrado.' });
 
     const ruta = path.join(CARPETA, path.basename(item.archivo.filename));
@@ -202,11 +208,7 @@ thesisRouter.patch('/formatos/:id', requireRole('ADMIN'), async (req, res, next)
     if (datos.modalidades !== undefined) cambios.modalidades = aLista(datos.modalidades);
     if (datos.camposALlenar !== undefined) cambios.camposALlenar = aLista(datos.camposALlenar);
 
-    const item = await ThesisFormatModel.findOneAndUpdate(
-      { _id: req.params.id, deletedAt: null },
-      { $set: cambios },
-      { new: true }
-    );
+    const item = await actualizarFormato(String(req.params.id), cambios);
     if (!item) return res.status(404).json({ ok: false, message: 'Formato no encontrado.' });
 
     await auditChange({ actorId: req.user?.id, action: 'UPDATE', entity: 'FormatoTrabajoGrado', entityId: item.id, after: item.toObject() });
@@ -219,11 +221,7 @@ thesisRouter.patch('/formatos/:id', requireRole('ADMIN'), async (req, res, next)
 
 thesisRouter.delete('/formatos/:id', requireRole('ADMIN'), async (req, res, next) => {
   try {
-    const item = await ThesisFormatModel.findOneAndUpdate(
-      { _id: req.params.id, deletedAt: null },
-      { $set: { deletedAt: new Date(), status: 'DELETED' } },
-      { new: true }
-    );
+    const item = await darDeBajaFormato(String(req.params.id));
     if (!item) return res.status(404).json({ ok: false, message: 'Formato no encontrado.' });
 
     // Baja lógica en la base y borrado físico del archivo: un documento
