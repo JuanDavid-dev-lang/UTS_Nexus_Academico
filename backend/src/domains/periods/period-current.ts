@@ -148,3 +148,16 @@ export function periodoVigente(
   }
   return calendario;
 }
+
+/**
+ * Los registros del semestre más reciente que tenga datos.
+ *
+ * Es el respaldo de los paneles cuando el semestre vigente todavía no tiene
+ * nada —el hueco entre semestres, o una base cuyos datos son de un periodo
+ * anterior—: sin él la pantalla abriría en ceros, que se lee como «se borraron
+ * las notas». Los periodos `AAAA-N` se ordenan bien como texto.
+ */
+export function soloDelPeriodoMasReciente<T extends { period: string }>(registros: readonly T[]): T[] {
+  const actual = registros.reduce((max, r) => (r.period > max ? r.period : max), '');
+  return registros.filter((r) => r.period === actual);
+}

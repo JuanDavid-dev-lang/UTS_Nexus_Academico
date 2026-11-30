@@ -197,6 +197,7 @@ function confirmar(sesionId: string, uid: string, cuando = new Date()) {
 // ── Proyecto ─────────────────────────────────────────────────────────────────
 const mongoose = (await import('mongoose')).default;
 const { InstitutionModel } = await import('../models/institution.model.js');
+const { clavesDePerfil } = await import('../domains/institutions/institution-profile.js');
 const { UserModel } = await import('../models/user.model.js');
 const { SubjectModel } = await import('../models/subject.model.js');
 const { GroupModel } = await import('../models/group.model.js');
@@ -511,7 +512,17 @@ try {
   const vinculos = await import('../modules/uniplanner/vinculos.service.js');
   const uis = await InstitutionModel.findOneAndUpdate(
     { institutionId: 'uis' },
-    { $setOnInsert: { institutionId: 'uis', nombre: 'Universidad Industrial de Santander', sigla: 'UIS' } },
+    // `clavesBusqueda` va explícito: un upsert no pasa por los ganchos del
+    // modelo, y desde que su índice es único un arreglo vacío choca con el de
+    // cualquier otra institución creada igual.
+    {
+      $setOnInsert: {
+        institutionId: 'uis',
+        nombre: 'Universidad Industrial de Santander',
+        sigla: 'UIS',
+        clavesBusqueda: clavesDePerfil({ nombre: 'Universidad Industrial de Santander', sigla: 'UIS' }),
+      },
+    },
     { upsert: true, new: true },
   );
   const admin = { id: String((await UserModel.create({ email: 'admin@uts.edu.co', passwordHash: 'x', role: 'ADMIN', fullName: 'Admin' }))._id), role: 'ADMIN' };

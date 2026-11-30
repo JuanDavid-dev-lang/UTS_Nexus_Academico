@@ -43,4 +43,12 @@ schema.index(
   { unique: true }
 );
 
+// Índices compuestos para las consultas de cada pantalla: casi todas filtran
+// por docente o materia *y* periodo. Con solo los índices de un campo, Mongo
+// elegía uno y recorría todos los semestres de ese docente para quedarse con
+// el actual. No son únicos, así que `autoIndex` los crea al arrancar sin
+// riesgo de conflicto con datos existentes.
+schema.index({ teacherId: 1, period: 1 });
+schema.index({ subjectId: 1, period: 1 });
+
 export const GradeModel = model('Nota', schema, 'notas');
