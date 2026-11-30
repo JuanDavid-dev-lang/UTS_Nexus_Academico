@@ -7,6 +7,7 @@ import {
   corteDisponible,
   notaNecesariaEnRestantes,
   notaNecesariaParaAprobar,
+  resumirGrupo,
   type CorteNumero,
   type NotaComponente,
 } from '../src/domains/grading/grading.service.js';
@@ -355,5 +356,37 @@ describe('notaNecesariaParaAprobar', () => {
     const notas = [...corteCompleto(1, 3), ...corteCompleto(2, 3)];
     // Acumulado: 3*0.33 + 3*0.33 = 1.98. Falta 1.02 sobre un peso de 0.34 -> 3.0
     expect(notaNecesariaParaAprobar(notas, 3)).toBe(3);
+  });
+});
+
+describe('resumirGrupo', () => {
+  const completo = (valor: number): NotaComponente[] =>
+    ([1, 2, 3] as CorteNumero[]).flatMap(corte => [
+      nota(corte, 'TRABAJOS', valor),
+      nota(corte, 'PARCIALES', valor),
+      nota(corte, 'AUTOEVALUACION', valor),
+    ]);
+
+  it('promedia y cuenta solo a quienes tienen notas', () => {
+    const resumen = resumirGrupo([
+      calcularNotaFinal(completo(4)),
+      calcularNotaFinal(completo(2)),
+      calcularNotaFinal([]),
+    ]);
+    expect(resumen).toEqual({
+      estudiantes: 3,
+      conNotas: 2,
+      promedio: 3,
+      aprobados: 1,
+      reprobados: 1,
+      completos: 2,
+    });
+  });
+
+  it('sin notas no hay promedio ni reprobados', () => {
+    const resumen = resumirGrupo([calcularNotaFinal([]), calcularNotaFinal([])]);
+    expect(resumen.promedio).toBeNull();
+    expect(resumen.reprobados).toBe(0);
+    expect(resumen.estudiantes).toBe(2);
   });
 });

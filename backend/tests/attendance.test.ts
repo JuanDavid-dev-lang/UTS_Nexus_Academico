@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ASISTENCIA,
   calcularAsistencia,
+  resumirPorEstudiante,
   type RegistroAsistencia,
 } from '../src/domains/attendance/attendance.service.js';
 
@@ -97,5 +98,23 @@ describe('faltas justificadas', () => {
 
   it('solo con faltas justificadas no hay clases que contar: 100 %', () => {
     expect(calcularAsistencia([justificada(), justificada()]).porcentaje).toBe(100);
+  });
+});
+
+describe('resumirPorEstudiante', () => {
+  it('agrupa por estudiante y pondera por minutos dentro de cada uno', () => {
+    const resumen = resumirPorEstudiante([
+      { studentId: 'a', present: true, durationMinutes: 180 },
+      { studentId: 'a', present: false, durationMinutes: 90 },
+      { studentId: 'b', present: false, durationMinutes: 90, justificada: true },
+      { studentId: 'b', present: true, durationMinutes: 90 },
+    ]);
+    expect(resumen.get('a')?.porcentaje).toBeCloseTo(66.67, 2);
+    expect(resumen.get('b')?.porcentaje).toBe(100);
+    expect(resumen.get('b')?.clasesJustificadas).toBe(1);
+  });
+
+  it('un estudiante sin registros no aparece', () => {
+    expect(resumirPorEstudiante([]).size).toBe(0);
   });
 });

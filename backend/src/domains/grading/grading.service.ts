@@ -303,3 +303,41 @@ export function notaNecesariaParaAprobar(
   if (requerida > RUBRICA.NOTA_MAXIMA) return null;
   return redondear(requerida);
 }
+
+/** Cifras de cabecera del consolidado de un grupo. */
+export type ResumenDelGrupo = {
+  estudiantes: number;
+  /** Estudiantes con al menos una nota registrada. */
+  conNotas: number;
+  /** Promedio de la nota final entre quienes tienen notas; `null` si nadie. */
+  promedio: number | null;
+  aprobados: number;
+  /** Solo entre quienes tienen notas: sin ninguna, nadie ha reprobado aún. */
+  reprobados: number;
+  completos: number;
+};
+
+function tieneNotas(resumen: ResumenNotaFinal): boolean {
+  return resumen.cortes.some(c => c.componentes.some(comp => comp.registros > 0));
+}
+
+/**
+ * Lo que la cabecera de Notas enseña sobre el grupo. Vive aquí porque los dos
+ * clientes lo calculaban cada uno a su manera —el escritorio contaba como
+ * reprobado a quien aún no tenía notas y promediaba sus ceros; el móvil no— y
+ * la misma materia daba dos promedios distintos según la pantalla.
+ */
+export function resumirGrupo(resumenes: readonly ResumenNotaFinal[]): ResumenDelGrupo {
+  const calificados = resumenes.filter(tieneNotas);
+  const promedio = calificados.length
+    ? redondear(calificados.reduce((suma, r) => suma + r.notaFinal, 0) / calificados.length)
+    : null;
+  return {
+    estudiantes: resumenes.length,
+    conNotas: calificados.length,
+    promedio,
+    aprobados: calificados.filter(r => r.aprobado).length,
+    reprobados: calificados.filter(r => !r.aprobado).length,
+    completos: resumenes.filter(r => r.completo).length,
+  };
+}

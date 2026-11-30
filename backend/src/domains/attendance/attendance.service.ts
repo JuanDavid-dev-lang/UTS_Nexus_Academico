@@ -80,3 +80,22 @@ export function calcularAsistencia(entrada: RegistroAsistencia[]): ResumenAsiste
     porcentaje,
   };
 }
+
+/**
+ * Resumen de asistencia de cada estudiante a partir de los registros de una
+ * materia. Es `calcularAsistencia()` agrupada: los clientes enseñan este
+ * porcentaje junto a cada nombre y antes lo calculaban ellos —el escritorio por
+ * número de clases, sin ponderar por minutos—, así que la misma persona tenía
+ * dos porcentajes según la pantalla.
+ */
+export function resumirPorEstudiante(
+  registros: readonly (RegistroAsistencia & { studentId: string })[],
+): Map<string, ResumenAsistencia> {
+  const porEstudiante = new Map<string, RegistroAsistencia[]>();
+  for (const { studentId, ...registro } of registros) {
+    const lista = porEstudiante.get(studentId);
+    if (lista) lista.push(registro);
+    else porEstudiante.set(studentId, [registro]);
+  }
+  return new Map([...porEstudiante].map(([id, lista]) => [id, calcularAsistencia(lista)]));
+}
