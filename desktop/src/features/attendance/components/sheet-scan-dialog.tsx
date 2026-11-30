@@ -15,6 +15,7 @@ import { useGroups } from '@/features/subjects/hooks/use-subjects';
 import { toast } from '@/state/toast.store';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/core/api/query-keys';
+import { contar } from '@/shared/lib/format';
 
 type Props = { open: boolean; onOpenChange: (open: boolean) => void };
 
@@ -153,7 +154,7 @@ export function SheetScanDialog({ open, onOpenChange }: Props) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all });
       toast.success(
         'Asistencia importada',
-        `${resultado.estudiantes} estudiantes en ${resultado.clases} clase(s)`,
+        `${contar(resultado.estudiantes, 'estudiante')} en ${contar(resultado.clases, 'clase')}`,
       );
       cerrar();
     } catch (causa) {

@@ -33,6 +33,7 @@ import { useSubjects } from '@/features/subjects/hooks/use-subjects';
 import { useDebounce } from '@/shared/hooks/use-debounce';
 import { useUserRole } from '@/state/session.store';
 import { can } from '@/core/auth/permissions';
+import { contar } from '@/shared/lib/format';
 import type { Student, StudentInput } from '@/domain/schemas/academic';
 
 export default function StudentsPage() {
@@ -264,7 +265,7 @@ export default function StudentsPage() {
           // paginación, contar lo cargado diría «50 estudiantes» sobre ochocientos.
           subjectFilter
             ? `${students.total} matriculados en esta materia`
-            : `${students.total} estudiantes en tu alcance académico`
+            : `${contar(students.total, 'estudiante')} en tu alcance académico`
         }
         actions={
           canWrite ? (

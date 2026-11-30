@@ -1,4 +1,4 @@
-import { useCallback, useMemo } from 'react';
+import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
@@ -16,7 +16,6 @@ import {
   Card,
   CardContent,
   CardHeaderRow,
-  Chart,
   EmptyState,
   ErrorState,
   PageContainer,
@@ -24,10 +23,12 @@ import {
   RiskBadge,
   SkeletonStatGrid,
   StatCard,
-  type ChartTokens,
 } from '@/shared/ui';
 import { useDashboard, useRisks } from '@/features/dashboard/hooks/use-dashboard';
-import { formatCount, formatGrade, formatPercent } from '@/shared/lib/format';
+import { contar, formatCount, formatGrade, formatPercent } from '@/shared/lib/format';
+import { NextClassCard } from '@/features/agenda/components/next-class-card';
+import { PorCalificarCard } from '@/features/dashboard/components/por-calificar-card';
+import { usePeriodoSeleccionado } from '@/shared/hooks/use-periodo-actual';
 import { useCurrentUser } from '@/state/session.store';
 
 /**
@@ -64,73 +65,7 @@ export default function DashboardPage() {
   const risks = useRisks();
 
   const summary = dashboard.data;
-
-  // Memoised so the chart is not rebuilt on every unrelated re-render.
-  const buildPerformanceChart = useCallback(
-    (tokens: ChartTokens) => ({
-      grid: { top: 16, right: 16, bottom: 28, left: 40 },
-      xAxis: {
-        type: 'category',
-        data: ['Aprobados', 'Reprobados', 'En riesgo'],
-        axisLine: { lineStyle: { color: tokens.border } },
-        axisTick: { show: false },
-        axisLabel: { color: tokens.muted },
-      },
-      yAxis: {
-        type: 'value',
-        splitLine: { lineStyle: { color: tokens.border, type: 'dashed' } },
-        axisLabel: { color: tokens.muted },
-      },
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
-      series: [
-        {
-          type: 'bar',
-          barWidth: '46%',
-          itemStyle: { borderRadius: [8, 8, 0, 0] },
-          data: [
-            { value: summary?.approvedStudents ?? 0, itemStyle: { color: tokens.success } },
-            { value: summary?.failedStudents ?? 0, itemStyle: { color: tokens.danger } },
-            { value: summary?.riskStudents ?? 0, itemStyle: { color: tokens.warning } },
-          ],
-        },
-      ],
-    }),
-    [summary],
-  );
-
-  const buildAttendanceChart = useCallback(
-    (tokens: ChartTokens) => {
-      const rate = summary?.averageAttendance ?? 0;
-      return {
-        series: [
-          {
-            type: 'pie',
-            radius: ['62%', '84%'],
-            avoidLabelOverlap: false,
-            label: {
-              show: true,
-              position: 'center',
-              formatter: `${rate.toFixed(0)}%`,
-              fontSize: 30,
-              fontWeight: 700,
-              color: tokens.text,
-            },
-            labelLine: { show: false },
-            data: [
-              { value: rate, name: 'Asistencia', itemStyle: { color: tokens.info } },
-              {
-                value: Math.max(0, 100 - rate),
-                name: 'Inasistencia',
-                itemStyle: { color: tokens.border },
-              },
-            ],
-          },
-        ],
-        tooltip: { trigger: 'item', formatter: '{b}: {c}%' },
-      };
-    },
-    [summary],
-  );
+  const [periodo] = usePeriodoSeleccionado();
 
   const firstName = user?.fullName?.split(' ')[0] ?? 'Docente';
   const topRisks = risks.data?.slice(0, 6) ?? [];
@@ -224,7 +159,7 @@ export default function DashboardPage() {
             label="Promedio actual"
             value={formatGrade(summary?.averageGrade)}
             hint="Sobre cortes calificados"
-            tone="primary"
+            tone="quiet"
             icon={GraduationCap}
             // La escala es 0–5, así que el promedio como porcentaje de 5 es la
             // proporción real; sin ella un 3.2 y un 4.7 se ven igual de largos.
@@ -237,7 +172,7 @@ export default function DashboardPage() {
             label="Aprobados"
             value={formatCount(summary?.approvedStudents)}
             hint="Proyección al día de hoy"
-            tone="success"
+            tone="quiet"
             icon={CheckCircle2}
           />
           <StatCard
@@ -245,7 +180,9 @@ export default function DashboardPage() {
             label="Reprobados"
             value={formatCount(summary?.failedStudents)}
             hint="Al menos una materia perdida"
-            tone="danger"
+            // Color solo cuando hay algo que atender: un «0» en rojo es una
+            // alarma que no existe.
+            tone={(summary?.failedStudents ?? 0) > 0 ? 'danger' : 'quiet'}
             icon={XCircle}
           />
           <StatCard
@@ -253,7 +190,7 @@ export default function DashboardPage() {
             label="En riesgo"
             value={formatCount(summary?.riskStudents)}
             hint="Requieren seguimiento"
-            tone="warning"
+            tone={enRiesgo > 0 ? 'warning' : 'quiet'}
             icon={AlertTriangle}
             onClick={() => navigate('/riesgo')}
           />
@@ -262,7 +199,7 @@ export default function DashboardPage() {
             label="Asistencia"
             value={formatPercent(summary?.averageAttendance)}
             hint="Ponderada por minutos"
-            tone="info"
+            tone="quiet"
             icon={CalendarX}
             {...(typeof summary?.averageAttendance === 'number'
               ? { progress: summary.averageAttendance }
@@ -272,49 +209,30 @@ export default function DashboardPage() {
             index={5}
             label="Estudiantes"
             value={formatCount(summary?.totalStudents)}
-            hint={`${formatCount(summary?.totalSubjects)} materias a tu cargo`}
-            tone="neutral"
+            hint={`${contar(summary?.totalSubjects, 'materia')} a tu cargo`}
+            tone="quiet"
             icon={Users}
             onClick={() => navigate('/estudiantes')}
           />
         </div>
       )}
 
-      <div className="grid gap-4 @5xl:grid-cols-3">
-        <Card className="@5xl:col-span-2">
-          <CardHeaderRow
-            title="Distribución de desempeño"
-            description={`${formatCount(summary?.criticalSubjects)} materias con promedio bajo · ${formatCount(summary?.missedClasses)} inasistencias acumuladas`}
-          />
-          <CardContent>
-            {dashboard.isPending ? (
-              <div className="skeleton h-[280px] rounded-lg" />
-            ) : (
-              <Chart
-                buildOption={buildPerformanceChart}
-                ariaLabel="Gráfico de barras con estudiantes aprobados, reprobados y en riesgo"
-              />
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeaderRow
-            title="Asistencia global"
-            description="Promedio ponderado por minutos de clase"
-          />
-          <CardContent>
-            {dashboard.isPending ? (
-              <div className="skeleton h-[280px] rounded-lg" />
-            ) : (
-              <Chart
-                buildOption={buildAttendanceChart}
-                ariaLabel={`Anillo de asistencia: ${formatPercent(summary?.averageAttendance)}`}
-              />
-            )}
-          </CardContent>
-        </Card>
-      </div>
+      {/*
+        Tu jornada: la próxima clase y lo que falta por calificar. Aquí había
+        dos gráficas —barras de aprobados/reprobados/en riesgo y un anillo de
+        asistencia— que repetían las cifras de las tarjetas de arriba. Esto
+        responde lo que el docente viene a preguntar al abrir la aplicación.
+      */}
+      <section aria-label="Tu jornada" className="grid items-start gap-4 @5xl:grid-cols-2">
+        <div className="flex flex-col gap-2">
+          <h2 className="text-body font-semibold text-text">Tu jornada</h2>
+          <NextClassCard compacto />
+        </div>
+        <div className="flex flex-col gap-2">
+          <h2 className="text-body font-semibold text-text">Pendientes</h2>
+          <PorCalificarCard period={periodo} />
+        </div>
+      </section>
 
       <Card>
         <CardHeaderRow

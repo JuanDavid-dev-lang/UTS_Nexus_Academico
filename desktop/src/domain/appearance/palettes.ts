@@ -96,7 +96,7 @@ const NEUTRAS_CLARAS = {
 
 /**
  * El institucional no se genera: son los valores afinados a mano de tokens.css
- * (verde y lima en claro, oliva y lima en oscuro). Una prueba fija que coinciden
+ * (verde y lima en claro, «verde noche» en oscuro). Una prueba fija que coinciden
  * con la hoja de estilos; generarlo desde la semilla daría otro verde.
  */
 const INSTITUCIONAL: Record<ModoResuelto, TokensDeTono> = {
@@ -120,34 +120,34 @@ const INSTITUCIONAL: Record<ModoResuelto, TokensDeTono> = {
     veil: '#CAD225',
   },
   dark: {
-    bg: '#232922',
-    'bg-subtle': '#2B2E26',
-    surface: '#33332A',
-    'surface-alt': '#37382C',
-    'surface-hover': '#3F4033',
-    'surface-sunken': '#1E231D',
-    border: '#43442F',
-    'border-strong': '#696B3E',
-    text: '#EDEFDD',
-    'text-muted': '#A6AA8A',
-    'text-subtle': '#75785F',
-    'text-inverted': '#232922',
-    primary: '#CAD225',
-    'primary-hover': '#D8E04A',
-    'primary-active': '#B8C018',
-    'primary-soft': '#33371F',
-    'primary-tint': '#3F4526',
-    'on-primary': '#232922',
+    bg: '#0E1412',
+    'bg-subtle': '#121916',
+    surface: '#161E1B',
+    'surface-alt': '#1B2420',
+    'surface-hover': '#212B27',
+    'surface-sunken': '#111815',
+    border: '#26312C',
+    'border-strong': '#3B4A43',
+    text: '#E7EEEA',
+    'text-muted': '#9DADA5',
+    'text-subtle': '#66756E',
+    'text-inverted': '#0E1412',
+    primary: '#4CC38A',
+    'primary-hover': '#66D19D',
+    'primary-active': '#3AAE77',
+    'primary-soft': '#12291F',
+    'primary-tint': '#193628',
+    'on-primary': '#08160F',
     accent: '#CAD225',
     'accent-strong': '#CAD225',
-    'accent-secondary': '#999E3C',
-    'accent-soft': '#3A3D1C',
-    'on-accent': '#232922',
-    ring: '#CAD225',
-    'brand-start': '#3F4534',
-    'brand-mid': '#33332A',
-    'brand-end': '#262B21',
-    veil: '#CAD225',
+    'accent-secondary': '#9AA33A',
+    'accent-soft': '#242810',
+    'on-accent': '#0E1412',
+    ring: '#4CC38A',
+    'brand-start': '#1D4A36',
+    'brand-mid': '#163A2B',
+    'brand-end': '#0F2A1F',
+    veil: '#4CC38A',
   },
 };
 
@@ -328,10 +328,10 @@ const NORMAL: Record<ModoResuelto, TonosSemanticos> = {
     info: { fg: '#175CD3', soft: '#EFF8FF', border: '#B2DDFF' },
   },
   dark: {
-    success: { fg: '#4ADE80', soft: '#1C3B23', border: '#2F5C3A' },
-    warning: { fg: '#FBBF24', soft: '#40320F', border: '#6B5518' },
-    danger: { fg: '#F87171', soft: '#43201D', border: '#6E332F' },
-    info: { fg: '#38BDF8', soft: '#123A44', border: '#1D5C6B' },
+    success: { fg: '#4ADE80', soft: '#0F2C1C', border: '#1C4A30' },
+    warning: { fg: '#FBBF24', soft: '#33280B', border: '#5C4714' },
+    danger: { fg: '#F87171', soft: '#361818', border: '#5A2828' },
+    info: { fg: '#38BDF8', soft: '#0C2733', border: '#15465C' },
   },
 };
 

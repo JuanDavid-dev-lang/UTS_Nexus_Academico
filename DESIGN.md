@@ -108,64 +108,70 @@ Cada pantalla debe responder tres preguntas:
 > AA. Lo que implementan los clientes son las dos escalas de abajo —claro y
 > oscuro—, cada una derivada de estos colores y verificada contra §15.
 
-### Modo oscuro — paleta oliva/lima
+### Modo oscuro — «verde noche»
 
-El modo oscuro anterior (fondo verde `#0F3D2B` + texto lima `#E9F2D3`) generaba
-poco contraste tonal entre capas y saturaba la vista con lima en zonas grandes
-de texto. Se reemplaza por una **escala oliva neutra** (basada en la paleta de
-referencia) para las superficies, dejando el lima **exclusivamente como acento
-puntual** — nunca como color de texto extenso ni de fondo.
+Desde diciembre de 2026 el oscuro ya no es la rampa oliva con primario lima.
+El oliva se leía pardo y apagado, con poco salto entre fondo y tarjeta, y la
+lima como primario teñía de amarillo cada enlace activo, cada cifra destacada y
+cada botón: la pantalla entera competía por la atención. El «verde noche» usa
+superficies casi neutras con un matiz del verde institucional, el primario es
+ese mismo verde aclarado hasta AA y la lima vuelve a ser lo que es en claro, un
+acento puntual. La marca se reconoce igual (verde y lima), pero ahora en el
+mismo reparto que el modo claro.
 
-| Rol | Hex | Muestra | Uso |
-|-----|-----|---------|-----|
-| **Fondo base** | `#232922` | ⬛ | Fondo general de la app (variante aún más oscura de `#33332A`, evita el "gris carbón" genérico) |
-| **Superficie / Cards** | `#33332A` | ⬛ | Tarjetas, paneles, modales — un paso de elevación sobre el fondo |
-| **Superficie elevada** | `#37382C` | ⬛ | Elementos flotantes: dropdowns, tooltips, popovers (elevación 2) |
-| **Bordes / Divisores** | `#696B3E` | 🟫 | Bordes de inputs, separadores, líneas de tabla — usar al 100% en bordes finos o 25–35% opacidad en divisores sutiles |
-| **Acento secundario** | `#999E3C` | 🟩 | Hover de botones secundarios, iconos inactivos-pero-relevantes, barras de progreso secundarias |
-| **Acento primario** | `#CAD225` | 🟢 | Botón primario, link activo, tab seleccionada, foco — **uso puntual, nunca en bloques de texto** |
-| **Texto principal** | `#EDEFDD` | ⬜ | Crema-lima muy suave (no lima puro) — contraste alto sin fatiga visual |
-| **Texto secundario** | `#A6AA8A` | ⬜ | Descripciones, captions, metadatos |
+| Rol | Hex | Uso |
+|-----|-----|-----|
+| **Fondo base** | `#0E1412` | Fondo general de la app |
+| **Fondo sutil** | `#121916` | Bandas y zonas secundarias |
+| **Superficie / Cards** | `#161E1B` | Tarjetas, paneles, modales (elevación 1) |
+| **Superficie elevada** | `#1B2420` | Dropdowns, tooltips, popovers (elevación 2) |
+| **Bordes** | `#26312C` / `#3B4A43` | Divisor sutil / borde de campo y fuerte |
+| **Primario** | `#4CC38A` | Botón primario, enlace activo, pestaña, foco. Texto encima `#08160F` |
+| **Acento** | `#CAD225` | Lima de marca: punto de la firma, selección puntual |
+| **Texto principal** | `#E7EEEA` | Blanco con un matiz verde |
+| **Texto secundario** | `#9DADA5` | Descripciones, metadatos |
 
 ```
-/* Modo oscuro — revisado */
---dark-bg:              #232922   /* fondo base */
---dark-surface:         #33332A   /* cards / paneles (elevación 1) */
---dark-surface-raised:  #37382C   /* dropdowns / tooltips (elevación 2) */
---dark-border:          #696B3E   /* bordes y divisores */
---dark-accent-secondary:#999E3C   /* hover, iconos secundarios */
---dark-primary:         #CAD225   /* acento primario — uso puntual */
---dark-text:            #EDEFDD   /* texto principal */
---dark-text-muted:      #A6AA8A   /* texto secundario */
+/* Modo oscuro — verde noche */
+--dark-bg:              #0E1412   /* fondo base */
+--dark-surface:         #161E1B   /* cards / paneles (elevación 1) */
+--dark-surface-raised:  #1B2420   /* dropdowns / tooltips (elevación 2) */
+--dark-border:          #26312C   /* divisores */
+--dark-border-strong:   #3B4A43   /* bordes de campo */
+--dark-primary:         #4CC38A   /* 7.7:1 sobre la tarjeta */
+--dark-accent:          #CAD225   /* acento — uso puntual */
+--dark-text:            #E7EEEA   /* 14.4:1 sobre la tarjeta */
+--dark-text-muted:      #9DADA5   /* 7.2:1 */
 
-/* Semánticos en modo oscuro.
-   Los hex de la paleta principal están calibrados para texto sobre blanco.
-   Medidos sobre la superficie de card (#33332A) dan 3.9:1 (éxito), 4.0:1
-   (advertencia), 2.6:1 (peligro) y 2.4:1 (información): por debajo del 4.5:1
-   que exigen la regla 5 de esta sección y §15. Se usan aclarados, que conservan
-   el significado (verde = éxito, rojo = peligro) y sí cumplen AA.
-   Los hex originales siguen siendo válidos como relleno sólido con texto
-   oscuro encima (badges, barras), donde el contraste lo aporta la letra. */
---dark-success:  #4ADE80   /* 7.3:1 sobre #33332A */
---dark-warning:  #FBBF24   /* 7.6:1 */
---dark-danger:   #F87171   /* 4.6:1 */
---dark-info:     #38BDF8   /* 6.0:1 */
+/* Semánticos en modo oscuro: los hex de la paleta principal están calibrados
+   para texto sobre blanco y sobre una tarjeta oscura no llegan a AA. Se usan
+   aclarados, que conservan el significado y cumplen. */
+--dark-success:  #4ADE80   /* 9.8:1 sobre #161E1B */
+--dark-warning:  #FBBF24   /* 10.2:1 */
+--dark-danger:   #F87171   /* 6.1:1 */
+--dark-info:     #38BDF8   /* 7.9:1 */
 
-/* Fondos suaves de badge en oscuro (contrapartida de los chips claros) */
---dark-success-soft: #1C3B23
---dark-warning-soft: #40320F
---dark-danger-soft:  #43201D
---dark-info-soft:    #123A44
---dark-accent-soft:  #3A3D1C
+/* Fondos suaves de badge en oscuro */
+--dark-success-soft: #0F2C1C
+--dark-warning-soft: #33280B
+--dark-danger-soft:  #361818
+--dark-info-soft:    #0C2733
+--dark-accent-soft:  #242810
 ```
 
-**Reglas de uso (para evitar sobrecarga visual):**
+**Reglas de uso:**
 
-1. **Máximo dos tonos de lima/oliva visibles por pantalla.** Si el botón primario ya usa `--dark-primary`, los demás acentos de esa vista van en `--dark-accent-secondary` o `--dark-border`, no en lima otra vez.
-2. **El lima (`#CAD225`) nunca es color de fondo de superficies grandes** (cards, sidebars, headers completos) en modo oscuro — solo botones, badges pequeños, indicadores de selección y focus rings.
-3. **Jerarquía de elevación por contraste tonal, no por brillo del acento:** fondo (`#232922`) → card (`#33332A`) → elemento flotante (`#37382C`) → borde (`#696B3E`). El lima se reserva para el último nivel: interacción.
-4. **Texto siempre en `--dark-text` o `--dark-text-muted`**, nunca en lima puro, para no competir visualmente con los CTAs.
-5. Verificar contraste **AA** (mínimo 4.5:1 para texto body) en cada combinación antes de shippear; `--dark-text` sobre `--dark-bg` y `--dark-surface` ya cumple holgadamente.
+1. **El verde aclarado es el primario y la lima, el acento**, igual que en claro.
+   La lima no es primario ni color de texto extenso.
+2. **El lima (`#CAD225`) nunca es fondo de superficies grandes** (cards,
+   sidebars, cabeceras) — solo badges pequeños, indicadores y el punto de la firma.
+3. **La elevación va por contraste tonal:** fondo (`#0E1412`) → card
+   (`#161E1B`) → flotante (`#1B2420`) → borde (`#3B4A43`).
+4. **Texto siempre en `--dark-text` o `--dark-text-muted`.**
+5. Verificar **AA** en cada combinación nueva; las de esta tabla están medidas.
+6. El tono institucional no se genera: estos valores están escritos a mano en
+   `tokens.css`, `palettes.ts`, `palettes.dart` y `AppColors`, y una prueba en
+   cada cliente fija que coinciden. Se cambian juntos.
 
 ### Modo claro — neutros de verdad, marca en la acción
 
@@ -240,11 +246,11 @@ cuando el acento *tiene* que ser texto:
 --danger:  #D92D20   --danger-soft:  #FEF3F2   --danger-border:  #FECDCA
 --info:    #175CD3   --info-soft:    #EFF8FF   --info-border:    #B2DDFF
 
-/* Modo oscuro — ver la escala oliva completa más arriba */
---dark-bg:            #232922
---dark-surface:       #33332A
---dark-text:          #EDEFDD
---dark-primary:       #CAD225   /* lima como acento principal */
+/* Modo oscuro — ver «verde noche» completo más arriba */
+--dark-bg:            #0E1412
+--dark-surface:       #161E1B
+--dark-text:          #E7EEEA
+--dark-primary:       #4CC38A   /* verde institucional aclarado */
 
 /* Código QR de asistencia: IGUAL en los dos modos. El lector de un teléfono
    busca módulos oscuros sobre fondo claro; pintarlo con --text sobre --surface

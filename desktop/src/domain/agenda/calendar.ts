@@ -352,3 +352,19 @@ export function tituloDeVista(vista: VistaAgenda, ancla: Date, offsetMinutos: nu
 export function esHoy(fecha: Date, offsetMinutos: number, ahora = new Date()): boolean {
   return fechaCampus(fecha, offsetMinutos) === fechaCampus(ahora, offsetMinutos);
 }
+
+/**
+ * Día de una clase dicho como se dice: «hoy», «mañana» o «martes 1 de
+ * diciembre».
+ *
+ * La tarjeta de próxima clase pintaba `item.date` tal cual —`2026-12-01`—
+ * en medio de una frase en español. Compara días del campus, no del equipo:
+ * es presentación, la fecha de la clase sigue siendo la del servidor.
+ */
+export function diaLegible(fecha: Date | string, offsetMinutos: number, ahora: Date): string {
+  const dia = fechaCampus(fecha, offsetMinutos);
+  if (dia === fechaCampus(ahora, offsetMinutos)) return 'hoy';
+  if (dia === fechaCampus(new Date(ahora.getTime() + MS_DIA), offsetMinutos)) return 'mañana';
+  const instante = typeof fecha === 'string' ? new Date(fecha) : fecha;
+  return `${nombreDia(instante, offsetMinutos)} ${partesCampus(instante, offsetMinutos).dia} de ${nombreMes(instante, offsetMinutos)}`;
+}

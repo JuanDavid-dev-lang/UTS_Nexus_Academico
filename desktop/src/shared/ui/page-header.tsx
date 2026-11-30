@@ -54,13 +54,28 @@ export function PageHeader({
         <h1 className="text-h2 font-semibold leading-tight tracking-[-0.025em] [text-wrap:balance] text-text @2xl:text-h1">
           {title}
         </h1>
-        {subtitle ? <p className="max-w-prose text-body text-muted">{subtitle}</p> : null}
+        {subtitle ? <p className="line-clamp-2 max-w-prose text-body text-muted @2xl:line-clamp-none">{subtitle}</p> : null}
       </div>
-      {/* Los botones bajan de línea cuando no caben. Con `shrink-0` y sin
-          `flex-wrap`, en un teléfono el tercero («Registrar nota») quedaba
-          cortado por el borde de la pantalla y no se podía pulsar. */}
+      {/* En un hueco estrecho (teléfono, ventana angosta) los botones van en
+          UNA fila que se desliza de lado, con un desvanecido al final que
+          dice que hay más. Antes bajaban de línea y en 390 px eran dos o tres
+          filas de botones antes del primer dato. Desde @2xl vuelven a
+          repartirse con `flex-wrap`, como siempre. */}
       {actions ? (
-        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div>
+        <div
+          className={cn(
+            '-mx-4 flex w-[calc(100%+2rem)] min-w-0 flex-nowrap items-center gap-2 overflow-x-auto px-4 pb-1',
+            'scrollbar-none [mask-image:linear-gradient(to_right,black_calc(100%-2rem),transparent)]',
+            '@2xl:mx-0 @2xl:w-auto @2xl:max-w-full @2xl:flex-wrap @2xl:overflow-visible @2xl:px-0 @2xl:pb-0 @2xl:[mask-image:none]',
+            '[&>*]:shrink-0',
+            // La acción principal va siempre al final de `actions` (convención
+            // de todas las pantallas); en la fila deslizable se adelanta para
+            // que se vea sin desplazar.
+            '[&>*:last-child]:order-first @2xl:[&>*:last-child]:order-none',
+          )}
+        >
+          {actions}
+        </div>
       ) : null}
     </header>
   );

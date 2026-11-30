@@ -356,6 +356,16 @@
   .scrollbar-slim::-webkit-scrollbar-track {
     background: transparent;
   }
+
+  /* Fila que se desliza de lado sin barra: el desvanecido del borde ya dice
+     que hay más (cabecera de página en un hueco estrecho). */
+  .scrollbar-none {
+    scrollbar-width: none;
+  }
+
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 @layer utilities {

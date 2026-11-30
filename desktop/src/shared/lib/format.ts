@@ -60,6 +60,23 @@ export function formatCount(value: number | null | undefined): string {
   return numberFormatter.format(value);
 }
 
+/**
+ * Cifra con su sustantivo en el número que toca: «1 materia», «3 materias».
+ *
+ * Escribir `${n} materias` a mano decía «1 materias» en cada instalación con
+ * una sola materia, que es justo como se ve la aplicación el primer día.
+ * Sin plural explícito se añade «s», que cubre casi todo el vocabulario de la
+ * aplicación; las palabras que no lo siguen («columna de nota», «registro
+ * nuevo») pasan su plural.
+ */
+export function contar(
+  value: number | null | undefined,
+  singular: string,
+  plural: string = `${singular}s`,
+): string {
+  return `${formatCount(value)} ${value === 1 ? singular : plural}`;
+}
+
 export function formatDate(value: string | Date | null | undefined): string {
   if (!value) return '—';
   const date = typeof value === 'string' ? new Date(value) : value;

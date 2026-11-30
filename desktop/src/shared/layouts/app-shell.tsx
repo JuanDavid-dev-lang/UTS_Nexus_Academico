@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Tour, marcarTutorialVisto, tutorialVisto } from '@/features/tutorial/tour';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -6,6 +6,7 @@ import { Sidebar } from '@/shared/layouts/sidebar';
 import { TopBar } from '@/shared/layouts/topbar';
 import { CommandPalette } from '@/shared/layouts/command-palette';
 import { useHotkeys } from '@/shared/hooks/use-hotkeys';
+import { useOcultoAlBajar } from '@/shared/hooks/use-oculto-al-bajar';
 import { LAYOUT_QUERIES, useMediaQuery } from '@/shared/hooks/use-media-query';
 import { SkeletonStatGrid } from '@/shared/ui/skeleton';
 import { cn } from '@/shared/lib/cn';
@@ -56,6 +57,8 @@ export function AppShell() {
   useEffect(() => setDrawerOpen(false), [location.pathname]);
 
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const mainRef = useRef<HTMLElement>(null);
+  const rubriOculto = useOcultoAlBajar(mainRef);
   const navigate = useNavigate();
   const cycleTheme = useTheme((state) => state.cycle);
   // Dónde va el menú: preferencia de este equipo (Configuración → Apariencia).
@@ -132,7 +135,7 @@ export function AppShell() {
           una ventana de 1280px pedía seis columnas aunque el menú se hubiera
           comido 264px y solo quedaran 1016.
         */}
-        <main className="@container min-h-0 flex-1">
+        <main ref={mainRef} className="@container min-h-0 flex-1">
           {/*
             Page transitions are keyed on the pathname so React remounts the
             content. The fade is deliberately short: navigation should feel
@@ -179,8 +182,14 @@ export function AppShell() {
                 ? `calc(${collapsed ? 'var(--sidebar-width-collapsed)' : 'var(--sidebar-width)'} + 1.25rem)`
                 : undefined,
           }}
+          // Se aparta al bajar por el contenido (ver `useOcultoAlBajar`): fijo,
+          // tapaba la última columna de las tablas anchas.
+          aria-hidden={rubriOculto || undefined}
+          tabIndex={rubriOculto ? -1 : undefined}
           className={cn(
-            'fixed bottom-5 right-5 z-30 grid size-14 place-items-center overflow-hidden rounded-full',
+            'fixed bottom-5 right-5 z-30 grid size-12 place-items-center overflow-hidden rounded-full',
+            'transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none',
+            rubriOculto && 'pointer-events-none translate-y-4 opacity-0',
             'border border-border bg-surface shadow-md',
             'transition-colors duration-150 ease-out hover:border-border-strong hover:bg-surface-alt',
             // `ring-focus` no existía: el token se llama `ring`, así que esta

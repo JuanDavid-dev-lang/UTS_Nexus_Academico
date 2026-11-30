@@ -38,7 +38,7 @@ import { TEXTO_SIN_CONEXION } from '@/features/offline/requiere-conexion';
 import { ExportButton } from '@/features/reports/components/export-button';
 import { useRecorteWeb } from '@/shared/hooks/use-recorte-web';
 import { can } from '@/core/auth/permissions';
-import { etiquetaDeGrupo, formatGrade, opcionesDePeriodo } from '@/shared/lib/format';
+import { etiquetaDeGrupo, formatGrade, opcionesDePeriodo, contar } from '@/shared/lib/format';
 import { usePeriodoSeleccionado } from '@/shared/hooks/use-periodo-actual';
 import { filasDePlanilla } from '@/domain/grades/planilla';
 
@@ -316,7 +316,10 @@ export default function GradesPage() {
             label="Promedio del grupo"
             value={resumen.promedio === null ? '—' : formatGrade(resumen.promedio)}
             hint={`Sobre 5.0 · ${resumen.conNotas} con notas`}
-            tone={resumen.promedio === null ? 'primary' : resumen.promedio >= 3 ? 'success' : 'danger'}
+            // Sin semáforo: decidir aquí si un promedio «aprueba» sería repetir
+            // la regla del 3.0 en el cliente. Lo que tiene color es el conteo de
+            // reprobados, que ya viene decidido del servidor.
+            tone="quiet"
             icon={Sigma}
             progress={((resumen.promedio ?? 0) / 5) * 100}
           />
@@ -324,8 +327,8 @@ export default function GradesPage() {
             index={1}
             label="Aprobando"
             value={resumen.aprobados}
-            hint={`de ${resumen.estudiantes} estudiantes`}
-            tone="success"
+            hint={`de ${contar(resumen.estudiantes, 'estudiante')}`}
+            tone="quiet"
             icon={CheckCircle2}
             progress={(resumen.aprobados / resumen.estudiantes) * 100}
           />
@@ -333,8 +336,8 @@ export default function GradesPage() {
             index={2}
             label="Reprobando"
             value={resumen.reprobados}
-            hint={`de ${resumen.estudiantes} estudiantes`}
-            tone="danger"
+            hint={`de ${contar(resumen.estudiantes, 'estudiante')}`}
+            tone={resumen.reprobados > 0 ? 'danger' : 'quiet'}
             icon={XCircle}
             progress={(resumen.reprobados / resumen.estudiantes) * 100}
           />
@@ -343,7 +346,7 @@ export default function GradesPage() {
             label="Cortes completos"
             value={`${resumen.completos} / ${resumen.estudiantes}`}
             hint="Con los 3 cortes calificados"
-            tone="primary"
+            tone="quiet"
             icon={ListChecks}
             progress={(resumen.completos / resumen.estudiantes) * 100}
           />

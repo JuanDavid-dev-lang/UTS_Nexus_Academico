@@ -62,16 +62,16 @@ void main() {
 
     test('coincide con las constantes de AppColors en oscuro', () {
       final t = tokensDeTono(Tono.institucional, ModoResuelto.dark);
-      expect(t.bg, '#232922');
-      expect(t.surface, '#33332A');
-      expect(t.text, '#EDEFDD');
-      expect(t.textMuted, '#A6AA8A');
-      expect(t.primary, '#CAD225');
-      expect(t.accentSecondary, '#999E3C');
+      expect(t.bg, '#0E1412');
+      expect(t.surface, '#161E1B');
+      expect(t.text, '#E7EEEA');
+      expect(t.textMuted, '#9DADA5');
+      expect(t.primary, '#4CC38A');
+      expect(t.accentSecondary, '#9AA33A');
       expect(colorDeHex(t.bg), AppColors.bgDark);
       expect(colorDeHex(t.surface), AppColors.surfaceDark);
       expect(colorDeHex(t.text), AppColors.textDark);
-      expect(colorDeHex(t.primary), AppColors.lime);
+      expect(colorDeHex(t.primary), AppColors.primaryDark);
     });
 
     test('normal coincide con los semánticos de AppColors', () {

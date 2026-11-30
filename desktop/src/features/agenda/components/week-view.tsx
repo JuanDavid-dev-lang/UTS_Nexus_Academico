@@ -89,7 +89,12 @@ export function WeekView({
             {horas.map((hora, indice) => (
               <span
                 key={hora}
-                className="absolute right-1.5 -translate-y-1/2 text-caption text-muted"
+                // La primera hora va bajo su línea, no centrada en ella: centrada,
+                // la mitad de arriba quedaba debajo de la cabecera fija de los días.
+                className={cn(
+                  'absolute right-1.5 text-caption text-muted',
+                  indice === 0 ? 'translate-y-0.5' : '-translate-y-1/2',
+                )}
                 style={{ top: `${(indice / horas.length) * 100}%` }}
               >
                 {hora === 0 ? '12 am' : hora < 12 ? `${hora} am` : hora === 12 ? '12 pm' : `${hora - 12} pm`}

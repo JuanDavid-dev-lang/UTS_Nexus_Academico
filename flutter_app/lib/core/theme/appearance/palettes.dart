@@ -139,7 +139,7 @@ const String _blanco = '#FFFFFF';
 const String _tintaSobreAcento = '#1F2937';
 
 /// El institucional no se genera: son los valores afinados a mano de
-/// `tokens.css` (verde y lima en claro, oliva y lima en oscuro). Una prueba
+/// `tokens.css` (verde y lima en claro, «verde noche» en oscuro). Una prueba
 /// fija que coinciden con las constantes de `AppColors`; generarlo desde la
 /// semilla daría otro verde.
 final Map<ModoResuelto, TokensDeTono> _institucional = {
@@ -174,34 +174,34 @@ final Map<ModoResuelto, TokensDeTono> _institucional = {
     veil: '#CAD225',
   ),
   ModoResuelto.dark: const TokensDeTono(
-    bg: '#232922',
-    bgSubtle: '#2B2E26',
-    surface: '#33332A',
-    surfaceAlt: '#37382C',
-    surfaceHover: '#3F4033',
-    surfaceSunken: '#1E231D',
-    border: '#43442F',
-    borderStrong: '#696B3E',
-    text: '#EDEFDD',
-    textMuted: '#A6AA8A',
-    textSubtle: '#75785F',
-    textInverted: '#232922',
-    primary: '#CAD225',
-    primaryHover: '#D8E04A',
-    primaryActive: '#B8C018',
-    primarySoft: '#33371F',
-    primaryTint: '#3F4526',
-    onPrimary: '#232922',
+    bg: '#0E1412',
+    bgSubtle: '#121916',
+    surface: '#161E1B',
+    surfaceAlt: '#1B2420',
+    surfaceHover: '#212B27',
+    surfaceSunken: '#111815',
+    border: '#26312C',
+    borderStrong: '#3B4A43',
+    text: '#E7EEEA',
+    textMuted: '#9DADA5',
+    textSubtle: '#66756E',
+    textInverted: '#0E1412',
+    primary: '#4CC38A',
+    primaryHover: '#66D19D',
+    primaryActive: '#3AAE77',
+    primarySoft: '#12291F',
+    primaryTint: '#193628',
+    onPrimary: '#08160F',
     accent: '#CAD225',
     accentStrong: '#CAD225',
-    accentSecondary: '#999E3C',
-    accentSoft: '#3A3D1C',
-    onAccent: '#232922',
-    ring: '#CAD225',
-    brandStart: '#3F4534',
-    brandMid: '#33332A',
-    brandEnd: '#262B21',
-    veil: '#CAD225',
+    accentSecondary: '#9AA33A',
+    accentSoft: '#242810',
+    onAccent: '#0E1412',
+    ring: '#4CC38A',
+    brandStart: '#1D4A36',
+    brandMid: '#163A2B',
+    brandEnd: '#0F2A1F',
+    veil: '#4CC38A',
   ),
 };
 
@@ -418,10 +418,10 @@ const Map<ModoResuelto, TonosSemanticos> _normal = {
     info: Semantico(fg: '#175CD3', soft: '#EFF8FF', border: '#B2DDFF'),
   ),
   ModoResuelto.dark: TonosSemanticos(
-    success: Semantico(fg: '#4ADE80', soft: '#1C3B23', border: '#2F5C3A'),
-    warning: Semantico(fg: '#FBBF24', soft: '#40320F', border: '#6B5518'),
-    danger: Semantico(fg: '#F87171', soft: '#43201D', border: '#6E332F'),
-    info: Semantico(fg: '#38BDF8', soft: '#123A44', border: '#1D5C6B'),
+    success: Semantico(fg: '#4ADE80', soft: '#0F2C1C', border: '#1C4A30'),
+    warning: Semantico(fg: '#FBBF24', soft: '#33280B', border: '#5C4714'),
+    danger: Semantico(fg: '#F87171', soft: '#361818', border: '#5A2828'),
+    info: Semantico(fg: '#38BDF8', soft: '#0C2733', border: '#15465C'),
   ),
 };
 
