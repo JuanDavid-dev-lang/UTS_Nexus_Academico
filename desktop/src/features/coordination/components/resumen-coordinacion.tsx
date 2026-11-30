@@ -2,6 +2,7 @@ import { AlertTriangle, BookOpen, GraduationCap, Users } from 'lucide-react';
 import { Badge, Card, CardContent, ErrorState, SkeletonStatGrid, StatCard } from '@/shared/ui';
 import type { useResumenCoordinacion } from '../hooks/use-coordination';
 import { nota } from './formato-coordinacion';
+import { contar } from '@/shared/lib/format';
 
 /** Cifras de cabecera y, con más de una carrera a la vista, su desglose. */
 export function ResumenCoordinacion({
@@ -22,7 +23,7 @@ export function ResumenCoordinacion({
           <StatCard
             label="Materias"
             value={totales?.materias ?? 0}
-            hint={`${totales?.grupos ?? 0} grupos`}
+            hint={contar(totales?.grupos ?? 0, 'grupo')}
             icon={BookOpen}
             tone="primary"
             index={0}

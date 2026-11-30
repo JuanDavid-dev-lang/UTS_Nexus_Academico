@@ -2,7 +2,7 @@ import type { LucideIcon } from 'lucide-react';
 import { ArrowRight, TrendingDown, TrendingUp } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
 
-type Tone = 'primary' | 'success' | 'warning' | 'danger' | 'info' | 'accent' | 'neutral';
+type Tone = 'primary' | 'success' | 'warning' | 'danger' | 'info' | 'accent' | 'neutral' | 'quiet';
 
 /**
  * Cada tono resuelve dos cosas: el color de la cifra y el de la barra de
@@ -19,6 +19,12 @@ const TONE_CLASSES: Record<Tone, { value: string; bar: string }> = {
   info: { value: 'text-info', bar: 'bg-info' },
   accent: { value: 'text-accent-strong', bar: 'bg-accent' },
   neutral: { value: 'text-text', bar: 'bg-border-strong' },
+  /*
+   * Cifra en tinta normal y barra de marca. Es el tono por defecto de una
+   * métrica que solo informa: si seis cifras llevan seis colores, el rojo de
+   * «reprobados» deja de llamar la atención, que es lo único que tiene que hacer.
+   */
+  quiet: { value: 'text-text', bar: 'bg-primary' },
 };
 
 /**

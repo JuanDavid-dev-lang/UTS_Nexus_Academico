@@ -30,7 +30,7 @@ import {
 import { useDebounce } from '@/shared/hooks/use-debounce';
 import { useCurrentUser, useUserRole } from '@/state/session.store';
 import { can } from '@/core/auth/permissions';
-import { opcionesDePeriodo } from '@/shared/lib/format';
+import { opcionesDePeriodo, contar } from '@/shared/lib/format';
 import { usePeriodoActual } from '@/shared/hooks/use-periodo-actual';
 import { subjectInputSchema, type Subject, type SubjectInput } from '@/domain/schemas/academic';
 import { RosterImportDialog } from './components/roster-import-dialog';
@@ -161,7 +161,7 @@ export default function SubjectsPage() {
     <PageContainer>
       <PageHeader
         title="Materias"
-        subtitle={`${subjects.data?.length ?? 0} materias registradas`}
+        subtitle={`${contar(subjects.data?.length ?? 0, 'materia registrada', 'materias registradas')}`}
         actions={
           canWrite ? (
             <Button
@@ -279,7 +279,9 @@ export default function SubjectsPage() {
                         <Button
                           variant="ghost"
                           size="icon"
-                          className="text-danger"
+                          // Rojo solo al apuntarlo: en reposo, una papelera roja en cada
+                          // tarjeta era lo más llamativo de la pantalla.
+                          className="text-muted hover:text-danger focus-visible:text-danger"
                           aria-label={`Eliminar ${subject.name}`}
                           onClick={() => setDeleting(subject)}
                         >

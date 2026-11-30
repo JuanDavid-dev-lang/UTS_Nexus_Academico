@@ -110,14 +110,30 @@ export default function RiskPage() {
         // con 1.4fr se cortaba justo en el motivo, que es lo que se lee.
         width: '2fr',
         sortValue: (row) => row.riskScore,
+        // Una sola línea: la tabla está virtualizada y cada fila tiene un alto
+        // fijo. Con el motivo dentro de la insignia se cortaba a media frase
+        // («Bajo rendimiento: …») y los cortes caían a otra línea que la fila
+        // recortaba. El motivo completo queda en el `title` y, entero, en
+        // «Motivos detallados» debajo de la tabla.
         cell: (row) => (
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <RiskBadge level={row.level} {...(row.motivos[0] ? { reason: row.motivos[0] } : {})} />
-            {row.cortesBajos.map((c) => (
-              <Badge key={c.corte} tone="danger" title="Corte completo por debajo de 3.0: considera una tutoría">
-                C{c.corte} · {formatGrade(c.nota)}
+          <div
+            className="flex min-w-0 flex-nowrap items-center gap-1.5 overflow-hidden"
+            title={row.motivos.join(' · ') || undefined}
+          >
+            <RiskBadge level={row.level} />
+            {/* El primer corte bajo y, si hay más, «+N»: tres insignias no
+                caben en la columna y la última salía cortada por la mitad. */}
+            {row.cortesBajos[0] ? (
+              <Badge
+                tone="danger"
+                title={row.cortesBajos
+                  .map((c) => `Corte ${c.corte}: ${formatGrade(c.nota)}`)
+                  .join(' · ')}
+              >
+                C{row.cortesBajos[0].corte} · {formatGrade(row.cortesBajos[0].nota)}
+                {row.cortesBajos.length > 1 ? ` +${row.cortesBajos.length - 1}` : ''}
               </Badge>
-            ))}
+            ) : null}
           </div>
         ),
       },
@@ -142,8 +158,8 @@ export default function RiskPage() {
         align: 'center',
         sortValue: (row) => row.attendanceRate,
         cell: (row) => (
-          <div className="flex flex-col items-center gap-1">
-            <span className="text-caption tabular-nums">
+          <div className="flex items-center justify-center gap-2">
+            <span className="w-9 text-right text-caption tabular-nums">
               {formatPercent(row.attendanceRate)}
             </span>
             <Progress

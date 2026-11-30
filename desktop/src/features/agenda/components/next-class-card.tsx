@@ -1,7 +1,7 @@
 import { CalendarOff, DoorOpen, MapPin, Radio, Timer, Users } from 'lucide-react';
 import { Card, Skeleton } from '@/shared/ui';
 import { cn } from '@/shared/lib/cn';
-import { horaCampus, tiempoRestante } from '@/domain/agenda/calendar';
+import { diaLegible, horaCampus, tiempoRestante } from '@/domain/agenda/calendar';
 import { minutosHasta, useAgendaResumen, useAhora } from '@/features/agenda/hooks/use-agenda';
 import type { AgendaItem } from '@/domain/schemas/agenda';
 import { etiquetaDeGrupo } from '@/shared/lib/format';
@@ -60,6 +60,7 @@ export function NextClassCard({ compacto = false }: { compacto?: boolean }) {
           offset={offset}
           tono="curso"
           rotulo="Clase en curso"
+          ahora={ahora}
           detalle={`Termina en ${tiempoRestante(Math.max(0, minutosHasta(enCurso.endAt, ahora)))}`}
         />
       ) : null}
@@ -70,6 +71,7 @@ export function NextClassCard({ compacto = false }: { compacto?: boolean }) {
           offset={offset}
           tono="proxima"
           rotulo="Próxima clase"
+          ahora={ahora}
           detalle={
             minutosHasta(proxima.startAt, ahora) <= 0
               ? 'Comienza ahora'
@@ -87,8 +89,10 @@ function BloqueDestacado({
   tono,
   rotulo,
   detalle,
+  ahora,
 }: {
   item: AgendaItem;
+  ahora: Date;
   offset: number;
   tono: 'curso' | 'proxima';
   rotulo: string;
@@ -125,7 +129,7 @@ function BloqueDestacado({
 
       <p className="mt-1 text-body text-muted">
         {horaCampus(item.startAt, offset)} – {horaCampus(item.endAt, offset)}
-        {item.date ? ` · ${item.date}` : null}
+        {` · ${diaLegible(item.startAt, offset, ahora)}`}
       </p>
 
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-caption text-muted">

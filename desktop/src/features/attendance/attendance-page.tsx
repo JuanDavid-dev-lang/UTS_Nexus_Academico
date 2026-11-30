@@ -26,7 +26,7 @@ import { useCurrentUser, useUserRole } from '@/state/session.store';
 import { ExportButton } from '@/features/reports/components/export-button';
 import { useRecorteWeb } from '@/shared/hooks/use-recorte-web';
 import { can } from '@/core/auth/permissions';
-import { etiquetaDeGrupo, formatDate, toIsoDate } from '@/shared/lib/format';
+import { etiquetaDeGrupo, formatDate, toIsoDate, contar } from '@/shared/lib/format';
 import { usePeriodoSeleccionado } from '@/shared/hooks/use-periodo-actual';
 import { toast } from '@/state/toast.store';
 import { AttendanceSelectors } from './components/attendance-selectors';
@@ -220,7 +220,7 @@ export default function AttendancePage() {
       { clase, registros: pending.map((student) => registroDe(student._id, true)) },
       {
         onSuccess: (resultado) => {
-          if (!resultado.enCola) toast.success(`${pending.length} estudiantes marcados como presentes`);
+          if (!resultado.enCola) toast.success(`${contar(pending.length, 'estudiante marcado', 'estudiantes marcados')} como presente${pending.length === 1 ? '' : 's'}`);
         },
       },
     );

@@ -375,7 +375,7 @@ export default function LoginPage() {
                         <p className="flex items-start gap-2 rounded-md border border-warning-border bg-warning-soft px-3 py-2 text-caption text-warning">
                           <Server className="mt-0.5 size-3.5 shrink-0" aria-hidden />
                           <span>
-                            No hay respuesta de <span className="font-mono">{serverUrl}</span>.
+                            No hay respuesta de <span className="font-medium">{serverUrl}</span>.{' '}
                             {esWeb
                               ? 'Comprueba tu conexión e inténtalo de nuevo.'
                               : 'Comprueba tu conexión, o escribe abajo otra dirección.'}

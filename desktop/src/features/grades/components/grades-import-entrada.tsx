@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { AlertTriangle, FileUp } from 'lucide-react';
 import { Badge, Button, DialogFooter, Textarea } from '@/shared/ui';
 import type { GradesParseResult } from '@/domain/grades/parse-grades';
+import { contar } from '@/shared/lib/format';
 
 interface GradesImportEntradaProps {
   text: string;
@@ -66,7 +67,7 @@ export function GradesImportEntrada({
         <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface-alt p-3">
           <div className="flex flex-wrap items-center gap-2">
             <Badge tone={parsed.rows.length > 0 ? 'success' : 'neutral'}>
-              {parsed.rows.length} filas · {parsed.columns} columna(s) de nota
+              {contar(parsed.rows.length, 'fila')} · {contar(parsed.columns, 'columna de nota', 'columnas de nota')}
             </Badge>
             {parsed.duplicates > 0 && <Badge tone="warning">{parsed.duplicates} cédula(s) repetida(s)</Badge>}
             {parsed.errors.length > 0 && <Badge tone="danger">{parsed.errors.length} línea(s) con problema</Badge>}

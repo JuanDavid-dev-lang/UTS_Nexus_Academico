@@ -23,7 +23,7 @@ import { useDebounce } from '@/shared/hooks/use-debounce';
 import { useEnrollStudent, useImportRoster } from '../hooks/use-enrollment';
 import { useCreateGroup, useGroups, useRenameGroup, useSubjects } from '../hooks/use-subjects';
 import { useRecorteWeb } from '@/shared/hooks/use-recorte-web';
-import { etiquetaDeGrupo } from '@/shared/lib/format';
+import { etiquetaDeGrupo, contar } from '@/shared/lib/format';
 
 type Props = {
   open: boolean;
@@ -138,7 +138,7 @@ export function RosterImportDialog({ open, onOpenChange, subjectId, subjectName 
       const dudosas = lectura.filas.filter((fila) => fila.confianza < 0.7);
       if (dudosas.length > 0) {
         toast.warning(
-          `${lectura.filas.length} filas leídas, ${dudosas.length} dudosas`,
+          `${contar(lectura.filas.length, 'fila leída', 'filas leídas')}, ${contar(dudosas.length, 'dudosa')}`,
           `Revisa: ${dudosas
             .slice(0, 3)
             .map((fila) => fila.fullName || fila.code || 'fila sin datos')
@@ -146,7 +146,7 @@ export function RosterImportDialog({ open, onOpenChange, subjectId, subjectName 
         );
       } else {
         toast.success(
-          `${lectura.filas.length} estudiantes leídos`,
+          `${contar(lectura.filas.length, 'estudiante leído', 'estudiantes leídos')}`,
           lectura.origen === 'pdf-texto'
             ? 'El PDF traía texto, así que no hubo reconocimiento que pueda fallar.'
             : 'Revisa la lista antes de importar.',

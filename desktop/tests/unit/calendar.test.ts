@@ -23,6 +23,7 @@ import {
   rangoDeVista,
   tiempoRestante,
   tituloDeVista,
+  diaLegible,
 } from '@/domain/agenda/calendar';
 import type { AgendaItem } from '@/domain/schemas/agenda';
 
@@ -239,5 +240,25 @@ describe('tiempo restante', () => {
     expect(tiempoRestante(90)).toBe('1 h 30 min');
     expect(tiempoRestante(120)).toBe('2 horas');
     expect(tiempoRestante(0)).toBe('ahora');
+  });
+});
+
+describe('diaLegible', () => {
+  // Lunes 30 de noviembre de 2026, 15:00 en el campus (UTC-5).
+  const ahora = new Date('2026-11-30T20:00:00Z');
+
+  it('dice «hoy» y «mañana» con el día del campus', () => {
+    expect(diaLegible('2026-11-30T23:30:00Z', -300, ahora)).toBe('hoy');
+    // 1 de diciembre a las 8:00 en el campus.
+    expect(diaLegible('2026-12-01T13:00:00Z', -300, ahora)).toBe('mañana');
+  });
+
+  it('nombra día y mes en español, nunca AAAA-MM-DD', () => {
+    expect(diaLegible('2026-12-03T13:00:00Z', -300, ahora)).toBe('jueves 3 de diciembre');
+  });
+
+  it('usa el día del campus aunque en UTC ya sea el siguiente', () => {
+    // 1 de diciembre 02:00 UTC = 30 de noviembre 21:00 en el campus.
+    expect(diaLegible('2026-12-01T02:00:00Z', -300, ahora)).toBe('hoy');
   });
 });
