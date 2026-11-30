@@ -280,7 +280,7 @@ class _GradeBreakdownSheetState extends ConsumerState<_GradeBreakdownSheet> {
         .valueOrNull;
     var row = widget.row;
     if (consolidado != null) {
-      row = consolidado.firstWhere(
+      row = consolidado.rows.firstWhere(
         (item) => item.studentId == widget.row.studentId,
         orElse: () => widget.row,
       );

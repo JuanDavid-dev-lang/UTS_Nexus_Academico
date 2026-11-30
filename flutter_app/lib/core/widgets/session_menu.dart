@@ -19,7 +19,7 @@ class SessionMenuButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(authControllerProvider).user;
+    final user = ref.watch(authControllerProvider.select((s) => s.user));
     if (user == null) return const SizedBox.shrink();
 
     final scheme = Theme.of(context).colorScheme;

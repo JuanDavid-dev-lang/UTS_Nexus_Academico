@@ -47,7 +47,7 @@ class _SubjectDetailPageState extends ConsumerState<SubjectDetailPage> {
     // Matricular es escribir: secretaría solo consulta. El servidor lo vuelve
     // a comprobar; esto es para no ofrecer un botón que responde 403.
     final puedeMatricular = !esSoloLectura(
-      ref.watch(authControllerProvider).user?.role,
+      ref.watch(authControllerProvider.select((s) => s.user?.role)),
     );
 
     void agregarEstudiantes() => mostrarAgregarEstudiantes(
@@ -149,63 +149,95 @@ class _SubjectDetailPageState extends ConsumerState<SubjectDetailPage> {
               ref.invalidate(subjectRosterProvider(widget.subjectId));
               await ref.read(subjectRosterProvider(widget.subjectId).future);
             },
-            child: ListView(
-              padding: AppSpacing.pagePadding,
-              children: [
-                _SummaryStrip(students: students),
-                const SizedBox(height: 14),
-                DebouncedSearchField(
-                  hintText: 'Buscar por nombre o cédula…',
-                  onChanged: (value) => setState(() => _query = value),
-                ),
-                const SizedBox(height: 12),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      _FilterChip(
-                        label: 'Todos (${students.length})',
-                        selected: _riskFilter == null,
-                        onTap: () => setState(() => _riskFilter = null),
-                      ),
-                      const SizedBox(width: 8),
-                      _FilterChip(
-                        label: 'En riesgo ($atRisk)',
-                        selected: _riskFilter == RiskLevel.high,
-                        onTap: () => setState(
-                          () => _riskFilter = _riskFilter == RiskLevel.high
-                              ? null
-                              : RiskLevel.high,
+            // El roster va en un `SliverList.builder`: con `ListView(children:)`
+            // se construían todas las filas del curso aunque se vieran ocho.
+            // La cabecera es un `SliverToBoxAdapter`, que no se desmonta al
+            // desplazar, así que el buscador conserva su texto.
+            child: CustomScrollView(
+              slivers: [
+                SliverPadding(
+                  padding: AppSpacing.pagePadding,
+                  sliver: SliverMainAxisGroup(
+                    slivers: [
+                      SliverToBoxAdapter(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _SummaryStrip(
+                              subjectId: widget.subjectId,
+                              students: students,
+                            ),
+                            const SizedBox(height: 14),
+                            DebouncedSearchField(
+                              hintText: 'Buscar por nombre o cédula…',
+                              onChanged: (value) =>
+                                  setState(() => _query = value),
+                            ),
+                            const SizedBox(height: 12),
+                            SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: Row(
+                                children: [
+                                  _FilterChip(
+                                    label: 'Todos (${students.length})',
+                                    selected: _riskFilter == null,
+                                    onTap: () =>
+                                        setState(() => _riskFilter = null),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _FilterChip(
+                                    label: 'En riesgo ($atRisk)',
+                                    selected: _riskFilter == RiskLevel.high,
+                                    onTap: () => setState(
+                                      () => _riskFilter =
+                                          _riskFilter == RiskLevel.high
+                                          ? null
+                                          : RiskLevel.high,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  _FilterChip(
+                                    label: 'Seguimiento',
+                                    selected: _riskFilter == RiskLevel.medium,
+                                    onTap: () => setState(
+                                      () => _riskFilter =
+                                          _riskFilter == RiskLevel.medium
+                                          ? null
+                                          : RiskLevel.medium,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                          ],
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      _FilterChip(
-                        label: 'Seguimiento',
-                        selected: _riskFilter == RiskLevel.medium,
-                        onTap: () => setState(
-                          () => _riskFilter = _riskFilter == RiskLevel.medium
-                              ? null
-                              : RiskLevel.medium,
+                      if (filtered.isEmpty)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 40),
+                            child: StateView.empty(
+                              _query.isEmpty
+                                  ? 'Ningún estudiante en esta categoría.'
+                                  : 'Sin coincidencias para "$_query".',
+                            ),
+                          ),
+                        )
+                      else
+                        SliverList.builder(
+                          itemCount: filtered.length,
+                          itemBuilder: (context, index) => Padding(
+                            padding: const EdgeInsets.only(bottom: 10),
+                            child: _StudentRow(
+                              entry: filtered[index],
+                              subjectId: widget.subjectId,
+                            ),
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 14),
-                if (filtered.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 40),
-                    child: StateView.empty(
-                      _query.isEmpty
-                          ? 'Ningún estudiante en esta categoría.'
-                          : 'Sin coincidencias para "$_query".',
-                    ),
-                  )
-                else
-                  for (final entry in filtered) ...[
-                    _StudentRow(entry: entry, subjectId: widget.subjectId),
-                    const SizedBox(height: 10),
-                  ],
               ],
             ),
           );
@@ -215,19 +247,20 @@ class _SubjectDetailPageState extends ConsumerState<SubjectDetailPage> {
   }
 }
 
-/// Cifras del grupo, arriba del todo.
-class _SummaryStrip extends StatelessWidget {
+/// Cifras del grupo, arriba del todo. Promedio y aprobados vienen en el
+/// `resumen` del consolidado (los calcula el servidor); «en riesgo» solo
+/// cuenta las filas que ya traen su nivel.
+class _SummaryStrip extends ConsumerWidget {
+  final String subjectId;
   final List<SubjectStudent> students;
-  const _SummaryStrip({required this.students});
+  const _SummaryStrip({required this.subjectId, required this.students});
 
   @override
-  Widget build(BuildContext context) {
-    final graded = students.where((s) => s.isPassing != null).toList();
-    final average = graded.isEmpty
-        ? 0.0
-        : graded.map((s) => s.finalGrade!).reduce((a, b) => a + b) /
-              graded.length;
-    final passing = graded.where((s) => s.isPassing == true).length;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final resumen = ref.watch(
+      consolidatedProvider(subjectId).select((c) => c.valueOrNull?.resumen),
+    );
+    final promedio = resumen?.promedio;
     final atRisk = students.where((s) => s.riskLevel != RiskLevel.low).length;
 
     return Row(
@@ -235,17 +268,19 @@ class _SummaryStrip extends StatelessWidget {
         Expanded(
           child: StatTile(
             label: 'Promedio',
-            value: average == 0 ? '—' : average.toStringAsFixed(2),
+            value: promedio == null ? '—' : promedio.toStringAsFixed(2),
             hint: 'del grupo',
-            tone: average >= 3 ? SemanticKind.success : SemanticKind.danger,
+            tone: promedio == null || promedio >= 3
+                ? SemanticKind.success
+                : SemanticKind.danger,
           ),
         ),
         const SizedBox(width: 10),
         Expanded(
           child: StatTile(
             label: 'Aprobando',
-            value: '$passing',
-            hint: 'de ${graded.length} con notas',
+            value: resumen == null ? '—' : '${resumen.aprobados}',
+            hint: 'de ${resumen?.conNotas ?? 0} con notas',
             tone: SemanticKind.success,
           ),
         ),

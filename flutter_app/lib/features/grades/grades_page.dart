@@ -49,7 +49,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
     final subjectId = _subjectId;
     final user = ref.read(authControllerProvider).user;
     final filas =
-        ref.read(consolidatedProvider(subjectId)).valueOrNull ?? const [];
+        ref.read(consolidatedProvider(subjectId)).valueOrNull?.rows ?? const [];
     final existente = filas.where((row) => row.studentId == studentId).toList();
     final row = existente.isNotEmpty
         ? existente.first
@@ -141,7 +141,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
       subjectId: _subjectId,
     );
 
-    final rol = ref.watch(authControllerProvider).user?.role;
+    final rol = ref.watch(authControllerProvider.select((s) => s.user?.role));
     final puedeRegistrar =
         _subjectId != null && (rol == 'ADMIN' || rol == 'PROFESSOR');
 
@@ -241,7 +241,8 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                   child: const Text('Reintentar'),
                 ),
               ),
-              data: (items) {
+              data: (consolidado) {
+                final items = consolidado.rows;
                 final term = _query.trim().toLowerCase();
                 final filtered = term.isEmpty
                     ? items
@@ -280,7 +281,7 @@ class _GradesPageState extends ConsumerState<GradesPage> {
                         return Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _Summary(rows: items),
+                            _Summary(resumen: consolidado.resumen),
                             const SizedBox(height: 14),
                             // En la semana de cierre "qué me falta" pesa más
                             // que "cuánto sacó cada uno".
@@ -440,38 +441,33 @@ class _PendingBanner extends ConsumerWidget {
   }
 }
 
+/// Cabecera del grupo. Las cifras vienen calculadas en el `resumen` del
+/// consolidado; con un servidor anterior, que no lo manda, se enseña «—».
 class _Summary extends StatelessWidget {
-  final List<ConsolidatedRow> rows;
-  const _Summary({required this.rows});
+  final ResumenDelGrupo? resumen;
+  const _Summary({required this.resumen});
 
   @override
   Widget build(BuildContext context) {
-    final graded = rows
-        .where((row) => row.cuts.any((cut) => cut.complete || cut.grade > 0))
-        .toList();
-    final average = graded.isEmpty
-        ? 0.0
-        : graded.map((r) => r.finalGrade).reduce((a, b) => a + b) /
-              graded.length;
-    final passing = graded.where((row) => row.passed).length;
-    final complete = rows.where((row) => row.complete).length;
-
+    final promedio = resumen?.promedio;
     return Row(
       children: [
         Expanded(
           child: CompactStat(
             etiqueta: 'Promedio',
-            valor: average == 0 ? '—' : average.toStringAsFixed(2),
+            valor: promedio == null ? '—' : promedio.toStringAsFixed(2),
             pista: 'del grupo',
-            tono: average >= 3 ? SemanticKind.success : SemanticKind.danger,
+            tono: promedio == null || promedio >= 3
+                ? SemanticKind.success
+                : SemanticKind.danger,
           ),
         ),
         const SizedBox(width: AppSpacing.gapSm),
         Expanded(
           child: CompactStat(
             etiqueta: 'Aprobando',
-            valor: '$passing',
-            pista: 'de ${graded.length}',
+            valor: resumen == null ? '—' : '${resumen!.aprobados}',
+            pista: 'de ${resumen?.conNotas ?? 0}',
             tono: SemanticKind.success,
           ),
         ),
@@ -479,7 +475,7 @@ class _Summary extends StatelessWidget {
         Expanded(
           child: CompactStat(
             etiqueta: 'Completos',
-            valor: '$complete',
+            valor: resumen == null ? '—' : '${resumen!.completos}',
             pista: 'los 3 cortes',
             tono: SemanticKind.info,
           ),

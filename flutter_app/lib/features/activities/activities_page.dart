@@ -149,7 +149,7 @@ class ActivitiesPage extends ConsumerWidget {
         ],
       ),
       floatingActionButton:
-          puedeGestionarAgenda(ref.watch(authControllerProvider).user?.role)
+          puedeGestionarAgenda(ref.watch(authControllerProvider.select((s) => s.user?.role)))
               ? FloatingActionButton.extended(
                   onPressed: () => _abrirFormulario(context, ref, materias),
                   icon: const Icon(Icons.add),

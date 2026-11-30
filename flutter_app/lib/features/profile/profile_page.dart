@@ -22,7 +22,7 @@ class ProfilePage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final user = ref.watch(authControllerProvider).user;
+    final user = ref.watch(authControllerProvider.select((s) => s.user));
     final connection = ref.watch(connectionControllerProvider);
     final muted = context.palette.muted;
     final primary = Theme.of(context).colorScheme.primary;

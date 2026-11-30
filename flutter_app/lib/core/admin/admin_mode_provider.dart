@@ -43,7 +43,7 @@ final adminModeProvider =
 /// Devuelve `true` ÚNICAMENTE si el usuario actual tiene rol ADMIN Y tiene el
 /// modo admin activado. Para cualquier otro rol, siempre devuelve `false`.
 final isAdminModeActiveProvider = Provider<bool>((ref) {
-  final user = ref.watch(authControllerProvider).user;
+  final user = ref.watch(authControllerProvider.select((s) => s.user));
   if (user?.role != 'ADMIN') return false;
   return ref.watch(adminModeProvider);
 });

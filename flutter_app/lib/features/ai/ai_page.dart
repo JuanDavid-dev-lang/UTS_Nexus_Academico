@@ -177,7 +177,9 @@ class _AiPageState extends ConsumerState<AiPage> {
     // es nulo cuando hay conexión: ahora también lleva la hora de la última
     // sincronización, así que la comprobación va contra 'esFresco'.
     final sinConexion =
-        !(ref.watch(offlineStatusProvider).valueOrNull?.esFresco ?? true);
+        !ref.watch(
+          offlineStatusProvider.select((s) => s.valueOrNull?.esFresco ?? true),
+        );
     ref.listen(chatControllerProvider, (_, __) => _scrollToBottom());
 
     return Scaffold(

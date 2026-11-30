@@ -124,7 +124,7 @@ class _AgendaPageState extends ConsumerState<AgendaPage> {
       // el docente anota en el pasillo aparece en el calendario del escritorio
       // sin que nadie recargue nada.
       floatingActionButton:
-          puedeGestionarAgenda(ref.watch(authControllerProvider).user?.role)
+          puedeGestionarAgenda(ref.watch(authControllerProvider.select((s) => s.user?.role)))
           ? FloatingActionButton.extended(
               onPressed: _nuevoEvento,
               icon: const Icon(Icons.add),

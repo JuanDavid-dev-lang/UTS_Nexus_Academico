@@ -336,6 +336,62 @@ class ConsolidatedRow {
       );
 }
 
+/// Cifras de cabecera de un grupo, calculadas por el backend
+/// (`resumirGrupo`). Los dos clientes las sacaban cada uno a su manera y la
+/// misma materia daba dos promedios distintos según la pantalla.
+class ResumenDelGrupo {
+  final int estudiantes;
+  final int conNotas;
+
+  /// `null` cuando nadie tiene notas todavía.
+  final double? promedio;
+  final int aprobados;
+  final int reprobados;
+  final int completos;
+
+  const ResumenDelGrupo({
+    required this.estudiantes,
+    required this.conNotas,
+    required this.promedio,
+    required this.aprobados,
+    required this.reprobados,
+    required this.completos,
+  });
+
+  static ResumenDelGrupo? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final promedio = json['promedio'];
+    return ResumenDelGrupo(
+      estudiantes: _toDouble(json['estudiantes']).round(),
+      conNotas: _toDouble(json['conNotas']).round(),
+      promedio: promedio == null ? null : _toDouble(promedio),
+      aprobados: _toDouble(json['aprobados']).round(),
+      reprobados: _toDouble(json['reprobados']).round(),
+      completos: _toDouble(json['completos']).round(),
+    );
+  }
+}
+
+/// El consolidado tal como lo manda `GET /grades/consolidado`: las filas y el
+/// resumen del grupo. `resumen` es `null` con un servidor anterior; entonces la
+/// pantalla enseña «—» en vez de calcularlo.
+class Consolidado {
+  final List<ConsolidatedRow> rows;
+  final ResumenDelGrupo? resumen;
+
+  const Consolidado({required this.rows, required this.resumen});
+
+  static const vacio = Consolidado(rows: [], resumen: null);
+
+  factory Consolidado.fromJson(Map<String, dynamic> json) => Consolidado(
+    rows: ((json['items'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => ConsolidatedRow.fromJson(Map<String, dynamic>.from(e)))
+        .toList(),
+    resumen: ResumenDelGrupo.fromJson(json['resumen']),
+  );
+}
+
 enum RiskLevel { low, medium, high }
 
 RiskLevel riskLevelFrom(String? value) {
