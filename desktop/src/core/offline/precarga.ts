@@ -70,6 +70,11 @@ function consulta(tarea: TareaDePrecarga): { queryKey: readonly unknown[]; query
         queryFn: () => attendanceRepository.list(ambito),
       };
     }
+    case 'attendanceResumen':
+      return {
+        queryKey: queryKeys.attendance.resumen(scope!.subjectId!, scope!.period!),
+        queryFn: () => attendanceRepository.resumen(scope!.subjectId!, scope!.period!),
+      };
   }
 }
 

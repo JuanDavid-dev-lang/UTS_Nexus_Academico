@@ -42,6 +42,25 @@ export const MOTIVOS_EXCUSA: { value: MotivoExcusa; label: string }[] = [
   { value: 'OTRA', label: 'Otra' },
 ];
 
+/**
+ * Asistencia de cada estudiante en una materia y un periodo, calculada por el
+ * servidor (ponderada por minutos, sin las faltas justificadas). El cliente no
+ * recalcula el porcentaje: lo pinta.
+ */
+export const resumenAsistenciaSchema = z.object({
+  ok: z.literal(true),
+  items: z.array(
+    z.object({
+      studentId: z.string(),
+      porcentaje: numberish,
+      totalClases: numberish,
+      clasesAusente: numberish,
+      clasesJustificadas: numberish.optional().default(0),
+    }),
+  ),
+});
+export type ResumenAsistenciaEstudiante = z.infer<typeof resumenAsistenciaSchema>['items'][number];
+
 export const attendanceSummarySchema = z.object({
   ok: z.literal(true),
   summary: z.object({

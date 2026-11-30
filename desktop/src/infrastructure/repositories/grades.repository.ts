@@ -30,7 +30,7 @@ export const gradeRepository: GradeRepository = {
       schema: consolidatedResponseSchema,
       query: scopeToQuery(scope),
     });
-    return data.items;
+    return { items: data.items, resumen: data.resumen };
   },
 
   async pending(period: string, subjectId?: string) {

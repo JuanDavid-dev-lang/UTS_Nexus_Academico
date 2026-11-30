@@ -1,4 +1,4 @@
-import type { MotivoExcusa } from '@/domain/schemas/attendance';
+import { resumenAsistenciaSchema, type MotivoExcusa } from '@/domain/schemas/attendance';
 import {
   AttendanceRepository,
   EscaneoPlanilla,
@@ -34,6 +34,14 @@ export const attendanceRepository: AttendanceRepository = {
       misses: data.summary.misses,
       attendanceRate: data.summary.attendanceRate,
     };
+  },
+
+  async resumen(subjectId: string, period: string) {
+    const data = await http.get('/attendance/resumen', {
+      schema: resumenAsistenciaSchema,
+      query: { subjectId, period },
+    });
+    return data.items;
   },
 };
 

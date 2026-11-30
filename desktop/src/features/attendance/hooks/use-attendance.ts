@@ -15,6 +15,16 @@ import { useOutbox } from '@/state/outbox.store';
 import type { Scope } from '@/domain/repositories/ports';
 import { toast } from '@/state/toast.store';
 
+/** Porcentaje de asistencia de cada estudiante de la materia, por id. */
+export function useResumenAsistencia(subjectId: string, period: string) {
+  return useQuery({
+    queryKey: queryKeys.attendance.resumen(subjectId, period),
+    queryFn: () => attendanceRepository.resumen(subjectId, period),
+    enabled: Boolean(subjectId),
+    select: (items) => new Map(items.map((item) => [item.studentId, item.porcentaje])),
+  });
+}
+
 export function useAttendance(scope: Scope, enabled = true) {
   return useQuery({
     queryKey: queryKeys.attendance.list(scope),
