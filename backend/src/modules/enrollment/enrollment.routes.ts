@@ -3,9 +3,6 @@ import multer from 'multer';
 import { esExcel, excelAMatriz } from '../../shared/excel.js';
 import { z } from 'zod';
 import * as campo from '../../shared/validation.js';
-import { EnrollmentModel } from '../../models/enrollment.model.js';
-import { GroupModel } from '../../models/group.model.js';
-import { StudentModel } from '../../models/student.model.js';
 import { identificar, requireRole } from '../../middlewares/auth.js';
 import { acotarPorAlcance, dentroDelAlcanceDePrograma } from '../../domains/scope/program-scope.js';
 import { auditChange } from '../../shared/audit.js';
@@ -17,6 +14,15 @@ import { mlFetch } from '../../shared/ml-client.js';
 import { ENTRADA_DE_ESCANER, exigirTipoReal, filtroPorMimetype } from '../../shared/uploads.js';
 import { limiteLotes } from '../../middlewares/rate-limit.js';
 import { reverificarEnSegundoPlano } from '../uniplanner/verificacion.service.js';
+import {
+  buscarGrupoVivo,
+  buscarMatricula,
+  existeEstudiante,
+  listarMatriculas,
+  matricularEnGrupo,
+  matricularListado,
+  retirarMatricula,
+} from './enrollment.service.js';
 
 /**
  * Tras matricular, se vuelve a comprobar el enlace de UniPlanner de esos
@@ -47,7 +53,7 @@ const subirArchivo = multer({
  * un 403 confirmaría que el grupo existe.
  */
 async function assertGroupOwnership(req: any, groupId: string) {
-  const group = await GroupModel.findOne({ _id: groupId, deletedAt: null }).lean();
+  const group = await buscarGrupoVivo(groupId);
   if (!group) return { error: { status: 404, message: 'Grupo no encontrado' } };
   if (req.alcance && !dentroDelAlcanceDePrograma(req.alcance, 'groupIds', String(group._id))) {
     return { error: { status: 404, message: 'Grupo no encontrado' } };
@@ -76,18 +82,7 @@ enrollmentRouter.get('/', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), asyn
     }
     const pagina = campo.paginacionCon(2000).parse(req.query);
     const { skip, limit } = campo.saltoYTope(pagina);
-    const [items, total] = await Promise.all([
-      // Sin populate: ningún cliente usa la identidad incrustada —los dos la
-      // reducían al id y cruzaban nombres con /students— y el objeto poblado
-      // es justo la forma que los rompió. Ids planos es lo que toda versión
-      // instalada entiende.
-      EnrollmentModel.find(filter)
-        .sort({ createdAt: -1 })
-        .skip(skip)
-        .limit(limit)
-        .lean(),
-      EnrollmentModel.countDocuments(filter),
-    ]);
+    const [items, total] = await listarMatriculas(filter, { skip, limit });
     res.json(campo.respuestaPaginada(items, total, pagina));
   } catch (err) {
     next(err);
@@ -104,7 +99,7 @@ enrollmentRouter.post('/', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), asy
 
     // El upsert creaba la matrícula aunque el estudiante no existiera: una
     // referencia colgante que ningún listado puede resolver después.
-    const existe = await StudentModel.exists({ _id: body.studentId, deletedAt: null });
+    const existe = await existeEstudiante(body.studentId);
     if (!existe) {
       return res.status(404).json({ ok: false, message: 'El estudiante no existe.' });
     }
@@ -113,20 +108,7 @@ enrollmentRouter.post('/', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), asy
     // matrícula nueva añadiría un estudiante que la fotografía no contempla.
     await exigirPeriodoAbierto(String(group.period), 'enrollment');
 
-    const item = await EnrollmentModel.findOneAndUpdate(
-      { studentId: body.studentId, groupId: body.groupId, period: group.period },
-      {
-        $set: { enrollmentStatus: 'ACTIVE' },
-        $setOnInsert: {
-          studentId: body.studentId,
-          groupId: body.groupId,
-          subjectId: group.subjectId,
-          professorId: group.professorId,
-          period: group.period,
-        },
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
+    const item = await matricularEnGrupo(body.studentId, body.groupId, group);
     await auditChange({ actorId: req.user?.id, action: 'CREATE', entity: 'Matricula', entityId: item.id, after: item.toObject() });
     emitToUser(String(group.professorId), 'sync:update', { entity: 'enrollment', action: 'create', id: item.id });
     reverificarEnlaces([body.studentId]);
@@ -276,109 +258,13 @@ enrollmentRouter.post('/bulk', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'),
 
     await exigirPeriodoAbierto(String(group.period), 'enrollment');
 
-    /**
-     * Alta del listado en cuatro consultas, no en dos por estudiante.
-     *
-     * Esta es la ruta de "importar la lista de mi grupo", la más usada de todo
-     * el módulo, y hacía un `findOneAndUpdate` de Estudiante más otro de
-     * Matrícula por cada fila, encadenados. Un grupo de 40 eran 80 viajes en
-     * serie; un listado de programa entero se pasaba del minuto y el docente
-     * no sabía si había funcionado.
-     *
-     * Van en dos pasos porque el segundo depende del primero: la matrícula
-     * necesita el `_id` del estudiante, y para los que se acaban de crear ese
-     * id no existía antes del `bulkWrite`.
-     */
-    const codigos = [...new Set(body.students.map(row => row.code))];
-
     await assertUniqueStudentEmails(body.students);
 
-    /**
-     * Un listado importado **crea** expedientes; no reescribe los que ya
-     * existen.
-     *
-     * Antes el `$set` llevaba `fullName` y `email`, así que importar una lista
-     * pisaba la identidad de cualquier estudiante cuya cédula apareciera en
-     * ella. Dos problemas en uno:
-     *
-     *  - **De seguridad**: la cédula es la clave del upsert y el directorio
-     *    global (`GET /students/search`) la entrega a cualquier docente, así
-     *    que bastaba meter cédulas ajenas en el listado de un grupo propio
-     *    para renombrar a estudiantes de otras carreras.
-     *  - **De datos**: esta ruta recibe lo que salió de un OCR o de un pegado.
-     *    Un nombre mal leído sobre una cédula correcta no da error — renombra
-     *    en silencio a una persona real, y eso aparece semanas después en un
-     *    acta.
-     *
-     * Todo lo identitario vive ahora en `$setOnInsert`. Corregir el nombre de
-     * alguien que ya existe se hace por su ficha (`PATCH /students/:id`), que
-     * sí comprueba el alcance y queda en la auditoría.
-     */
-    const yaExistian = new Set(
-      (await StudentModel.find({ code: { $in: codigos }, deletedAt: null }).select('code').lean()).map(
-        doc => String(doc.code),
-      ),
-    );
-
-    await StudentModel.bulkWrite(
-      body.students.map(row => ({
-        updateOne: {
-          filter: { code: row.code, deletedAt: null },
-          update: {
-            // Sin `academicHistory`: es un array del esquema, Mongoose lo
-            // entrega como `[]` al leer aunque el documento no lo traiga, y
-            // declararlo aquí rompe el tipado de `bulkWrite`.
-            //
-            // `attendanceRate`/`academicPerformance` sí van explícitos: a
-            // diferencia de `findOneAndUpdate({ setDefaultsOnInsert: true })`,
-            // `bulkWrite` no aplica los valores por defecto del esquema al
-            // insertar. Sin esto, un estudiante dado de alta por esta ruta
-            // quedaba sin esos dos campos (`undefined`, no `0`), a diferencia
-            // de uno creado por `POST /students/bulk`.
-            $setOnInsert: {
-              code: row.code,
-              fullName: row.fullName,
-              email: row.email ?? null,
-              program: row.program ?? 'UTS',
-              attendanceRate: 0,
-              academicPerformance: 0,
-            },
-          },
-          upsert: true,
-        },
-      })),
-      { ordered: false },
-    );
-
-    const estudiantes = await StudentModel.find({ code: { $in: codigos }, deletedAt: null })
-      .select('_id code')
-      .lean();
-    const creados = estudiantes.filter(e => !yaExistian.has(String(e.code))).length;
-
-    await EnrollmentModel.bulkWrite(
-      estudiantes.map(estudiante => ({
-        updateOne: {
-          filter: { studentId: estudiante._id, groupId: group._id, period: group.period },
-          update: {
-            $set: { enrollmentStatus: 'ACTIVE', deletedAt: null },
-            $setOnInsert: {
-              studentId: estudiante._id,
-              groupId: group._id,
-              subjectId: group.subjectId,
-              professorId: group.professorId,
-              period: group.period,
-            },
-          },
-          upsert: true,
-        },
-      })),
-      { ordered: false },
-    );
-
-    const matriculados = estudiantes.length;
+    const { estudianteIds, creados } = await matricularListado(body.students, group);
+    const matriculados = estudianteIds.length;
 
     emitToUser(String(group.professorId), 'sync:update', { entity: 'enrollment', action: 'bulk', id: body.groupId });
-    reverificarEnlaces(estudiantes.map(estudiante => String(estudiante._id)));
+    reverificarEnlaces(estudianteIds);
     // `creados` y `reutilizados` van en la respuesta porque ahora significan
     // cosas distintas: los reutilizados conservan el nombre que ya tenían, y el
     // docente tiene que poder ver que su listado no los renombró.
@@ -396,7 +282,7 @@ enrollmentRouter.post('/bulk', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'),
 // Retirar (soft) una matrícula.
 enrollmentRouter.delete('/:id', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), async (req, res, next) => {
   try {
-    const before = await EnrollmentModel.findById(req.params.id).lean();
+    const before = await buscarMatricula(String(req.params.id));
     if (!before) return res.status(404).json({ ok: false, message: 'Not found' });
     if (req.user?.role === 'PROFESSOR' && String(before.professorId) !== req.user.id) {
       return res.status(403).json({ ok: false, message: 'Forbidden' });
@@ -405,10 +291,7 @@ enrollmentRouter.delete('/:id', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR')
       return res.status(404).json({ ok: false, message: 'Not found' });
     }
     if (before.period) await exigirPeriodoAbierto(String(before.period), 'enrollment');
-    await EnrollmentModel.updateOne(
-      { _id: req.params.id },
-      { $set: { deletedAt: new Date(), enrollmentStatus: 'WITHDRAWN', status: 'DELETED' } }
-    );
+    await retirarMatricula(String(req.params.id));
     await auditChange({ actorId: req.user?.id, action: 'DELETE', entity: 'Matricula', entityId: String(before._id), before });
     emitToUser(String(before.professorId), 'sync:update', { entity: 'enrollment', action: 'delete', id: req.params.id });
     res.json({ ok: true });

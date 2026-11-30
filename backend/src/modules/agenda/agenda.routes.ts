@@ -11,7 +11,6 @@ import { Router } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
 import { identificar, requireRole } from '../../middlewares/auth.js';
-import { CalendarEventModel } from '../../models/calendar-event.model.js';
 import { getProfessorScope } from '../../shared/professor-scope.js';
 import { emitToUser } from '../../shared/socket.js';
 import { emitSync } from '../../shared/socket.js';
@@ -23,6 +22,7 @@ import {
   MAX_DIAS_RANGO,
   type TipoAgenda,
 } from './agenda.service.js';
+import { actualizarEvento, crearEvento, eliminarEvento, listarEventos } from './agenda-events.service.js';
 import { confirmInstitutionalCalendar, previewInstitutionalCalendar } from './institutional-import.service.js';
 import { normalizeCalendarRows } from '../../domains/agenda/institutional-import.js';
 
@@ -209,7 +209,7 @@ agendaRouter.get('/events', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), as
       ];
     }
 
-    const items = await CalendarEventModel.find(filtro).sort({ startAt: 1 }).limit(500).lean();
+    const items = await listarEventos(filtro);
     res.json({ ok: true, items });
   } catch (err) {
     next(err);
@@ -226,7 +226,7 @@ agendaRouter.post('/events', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), a
       return res.status(400).json({ ok: false, message: 'La hora de fin debe ser posterior a la de inicio.' });
     }
 
-    const item = await CalendarEventModel.create({
+    const item = await crearEvento({
       ...body,
       subjectId: body.subjectId ?? null,
       groupId: body.groupId ?? null,
@@ -259,7 +259,7 @@ agendaRouter.patch('/events/:id', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR
     const cambios: Record<string, unknown> = { ...body, updatedBy: req.user!.id };
     if (body.reminderMinutes) cambios.reminderMinutes = normalizarAntelaciones(body.reminderMinutes);
 
-    const item = await CalendarEventModel.findOneAndUpdate(filtro, { $set: cambios }, { new: true });
+    const item = await actualizarEvento(filtro, cambios);
     if (!item) return res.status(404).json({ ok: false, message: 'Not found' });
 
     emitToUser(String(item.teacherId), 'sync:update', {
@@ -279,13 +279,8 @@ agendaRouter.delete('/events/:id', requireRole('ADMIN', 'PROFESSOR', 'COORDINATO
     if (req.user?.role !== 'ADMIN') filtro.teacherId = req.user!.id;
     if (req.user?.role !== 'ADMIN') filtro.visibility = { $ne: 'INSTITUTIONAL' };
 
-    // Baja lógica, como el resto del sistema: un parcial borrado por error se
-    // recupera, y las notificaciones ya enviadas siguen apuntando a algo.
-    const item = await CalendarEventModel.findOneAndUpdate(
-      filtro,
-      { $set: { deletedAt: new Date(), updatedBy: req.user!.id } },
-      { new: true },
-    );
+    // Baja lógica (ver `eliminarEvento`).
+    const item = await eliminarEvento(filtro, req.user!.id);
     if (!item) return res.status(404).json({ ok: false, message: 'Not found' });
 
     emitToUser(String(item.teacherId), 'sync:update', {

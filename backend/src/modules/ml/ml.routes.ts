@@ -2,9 +2,9 @@ import { Router } from 'express';
 import { dentroDelAlcanceDePrograma } from '../../domains/scope/program-scope.js';
 import { z } from 'zod';
 import { exigirSesion, identificar, requireRole } from '../../middlewares/auth.js';
-import { RiskFeedbackModel } from '../../models/risk-feedback.model.js';
 import { computeAcademicRecords } from '../../shared/academic.service.js';
 import { getProfessorScope } from '../../shared/professor-scope.js';
+import { casosConDesenlace, contarCasos, guardarRealimentacion } from './ml-feedback.service.js';
 import { mlStatus, predictRisk, toFeatures, trainModel } from './ml.service.js';
 
 export const mlRouter = Router();
@@ -106,12 +106,7 @@ mlRouter.post('/feedback', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), asy
       return res.status(403).json({ ok: false, message: 'Fuera de tu alcance' });
     }
 
-    const item = await RiskFeedbackModel.findOneAndUpdate(
-      { studentId: body.studentId, subjectId: body.subjectId, period: body.period },
-      // El caso es del docente de la materia; coordinación no se lo queda.
-      { $set: { ...body, ...(req.user?.role === 'PROFESSOR' ? { teacherId: req.user.id } : {}) } },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
+    const item = await guardarRealimentacion(body, req.user?.role === 'PROFESSOR' ? req.user.id : undefined);
 
     res.status(201).json({ ok: true, item });
   } catch (err) {
@@ -132,10 +127,7 @@ mlRouter.post('/train', requireRole('ADMIN'), async (req, res, next) => {
   try {
     const force = req.query.force === '1';
 
-    const closed = await RiskFeedbackModel.find({
-      actuallyFailed: { $ne: null },
-      deletedAt: null,
-    }).lean();
+    const closed = await casosConDesenlace();
 
     if (closed.length < 50) {
       return res.status(400).json({
@@ -175,10 +167,7 @@ mlRouter.post('/train', requireRole('ADMIN'), async (req, res, next) => {
 /** Cuántos casos hay listos para entrenar. */
 mlRouter.get('/dataset', requireRole('ADMIN', 'COORDINATOR'), async (_req, res, next) => {
   try {
-    const [total, closed] = await Promise.all([
-      RiskFeedbackModel.countDocuments({ deletedAt: null }),
-      RiskFeedbackModel.countDocuments({ actuallyFailed: { $ne: null }, deletedAt: null }),
-    ]);
+    const { total, closed } = await contarCasos();
 
     res.json({
       ok: true,

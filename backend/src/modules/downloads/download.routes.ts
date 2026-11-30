@@ -1,8 +1,8 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { ConfigModel } from '../../models/config.model.js';
 import { identificar, requireRole } from '../../middlewares/auth.js';
 import { auditChange } from '../../shared/audit.js';
+import { buscarFila, buscarFilaVigente, guardarFila } from './download.service.js';
 
 /**
  * Enlaces de descarga que enseña la página pública.
@@ -85,7 +85,7 @@ const POR_DEFECTO: Enlaces = {
 };
 
 async function leer(): Promise<Enlaces> {
-  const fila = await ConfigModel.findOne({ key: CLAVE, deletedAt: null }).lean();
+  const fila = await buscarFilaVigente(CLAVE);
   const guardado = cuerpo.partial().safeParse(fila?.value ?? {});
   // Un valor corrupto en base no debe tumbar la página: se cae a los por defecto
   // campo a campo, no todo o nada.
@@ -122,12 +122,8 @@ downloadRouter.put('/', identificar, requireRole('ADMIN'), async (req, res, next
   try {
     const enlaces = cuerpo.parse(req.body);
 
-    const antes = await ConfigModel.findOne({ key: CLAVE }).lean();
-    const item = await ConfigModel.findOneAndUpdate(
-      { key: CLAVE },
-      { $set: { key: CLAVE, value: enlaces, deletedAt: null } },
-      { upsert: true, new: true },
-    );
+    const antes = await buscarFila(CLAVE);
+    const item = await guardarFila(CLAVE, enlaces);
 
     // Queda en la auditoría: cambiar a dónde apunta «Descargar» es de las cosas
     // que hay que poder mirar después y saber quién la hizo.
