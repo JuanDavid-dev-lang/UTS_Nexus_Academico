@@ -8,6 +8,8 @@ import type { MapBundle } from './report-columns.js';
 import { acotarPorAlcance, type AlcanceDePrograma } from '../../domains/scope/program-scope.js';
 import { EnrollmentModel } from '../../models/enrollment.model.js';
 import { Types } from 'mongoose';
+import { ConfigModel } from '../../models/config.model.js';
+import { CLAVE_PLANTILLA } from './report-template.js';
 
 /**
  * Acceso a datos de los reportes.
@@ -142,8 +144,18 @@ export function ordenarNotasParaActa<T extends { studentId?: unknown; subjectId?
   );
 }
 
-export function buscarAsistencia(filters: ReportFilters, orden: Record<string, 1 | -1> = { date: -1 }) {
-  return AttendanceModel.find(filtroDeAsistencia(filters)).sort(orden).lean();
+export function buscarAsistencia(
+  filters: ReportFilters,
+  orden: Record<string, 1 | -1> = { date: -1 },
+  limite?: number,
+) {
+  const consulta = AttendanceModel.find(filtroDeAsistencia(filters)).sort(orden);
+  return (limite ? consulta.limit(limite) : consulta).lean();
+}
+
+/** Cuántas filas de asistencia saldrían en el archivo, sin traerlas. */
+export function contarAsistencia(filters: ReportFilters) {
+  return AttendanceModel.countDocuments(filtroDeAsistencia(filters));
 }
 
 /** Registros consolidados con notas, ordenados como salen en el acta. */
@@ -237,9 +249,15 @@ export async function resolveMaps(...listas: FilaConReferencias[][]): Promise<Ma
   }
 
   const [subjects, students, groups] = await Promise.all([
-    subjectIds.size ? SubjectModel.find({ _id: { $in: [...subjectIds] }, deletedAt: null }).lean() : [],
-    studentIds.size ? StudentModel.find({ _id: { $in: [...studentIds] }, deletedAt: null }).lean() : [],
-    groupIds.size ? GroupModel.find({ _id: { $in: [...groupIds] }, deletedAt: null }).lean() : [],
+    // Solo lo que nombran las columnas y la ficha del reporte
+    // (`report-columns.ts`, `report-summary.ts`): código y nombre.
+    subjectIds.size
+      ? SubjectModel.find({ _id: { $in: [...subjectIds] }, deletedAt: null }).select('code name').lean()
+      : [],
+    studentIds.size
+      ? StudentModel.find({ _id: { $in: [...studentIds] }, deletedAt: null }).select('code fullName').lean()
+      : [],
+    groupIds.size ? GroupModel.find({ _id: { $in: [...groupIds] }, deletedAt: null }).select('name').lean() : [],
   ]);
 
   return {
@@ -247,4 +265,15 @@ export async function resolveMaps(...listas: FilaConReferencias[][]): Promise<Ma
     students: new Map(students.map(item => [String(item._id), item])),
     groups: new Map(groups.map(item => [String(item._id), item])),
   };
+}
+
+/** Guarda la plantilla de reportes (upsert) y devuelve el valor anterior y el documento nuevo, para auditar. */
+export async function guardarPlantillaDeReportes(plantilla: unknown) {
+  const antes = await ConfigModel.findOne({ key: CLAVE_PLANTILLA }).lean();
+  const item = await ConfigModel.findOneAndUpdate(
+    { key: CLAVE_PLANTILLA },
+    { $set: { key: CLAVE_PLANTILLA, value: plantilla, deletedAt: null } },
+    { upsert: true, new: true },
+  );
+  return { antes, item };
 }

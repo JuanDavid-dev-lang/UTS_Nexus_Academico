@@ -1,8 +1,5 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { NotificationModel } from '../../models/notification.model.js';
-import { DeviceModel } from '../../models/device.model.js';
-import { NotificationPreferenceModel } from '../../models/notification-preference.model.js';
 import { identificar, requireRole } from '../../middlewares/auth.js';
 import { emitSoloAUsuario, emitToUser } from '../../shared/socket.js';
 import { crearNotificacion, obtenerPreferencias, normalizarPreferencias } from '../../shared/notify.js';
@@ -11,6 +8,15 @@ import { normalizarAntelaciones } from '../../domains/agenda/agenda.service.js';
 import { generateRiskNotifications } from './risk-notifier.service.js';
 import { generarRecordatorios } from './class-reminder.service.js';
 import { notificarVersionNueva } from './release-notifier.service.js';
+import {
+  darDeBajaDispositivo,
+  descartarNotificacion,
+  guardarPreferencias,
+  listarNotificaciones,
+  marcarLeida,
+  marcarTodasLeidas,
+  registrarDispositivo,
+} from './notification.service.js';
 
 export const notificationRouter = Router();
 notificationRouter.use(identificar);
@@ -43,7 +49,7 @@ notificationRouter.get('/', requireRole(...TODOS), async (req, res, next) => {
     if (query.priority) filter.priority = query.priority;
     if (query.type) filter.type = query.type;
 
-    const items = await NotificationModel.find(filter).sort({ createdAt: -1 }).limit(query.limit).lean();
+    const items = await listarNotificaciones(filter, query.limit);
     res.json({ ok: true, items });
   } catch (err) {
     next(err);
@@ -106,11 +112,7 @@ notificationRouter.put('/preferences', requireRole(...TODOS), async (req, res, n
       }
     }
 
-    const documento = await NotificationPreferenceModel.findOneAndUpdate(
-      { userId: req.user!.id },
-      { $set: cambios, $setOnInsert: { userId: req.user!.id } },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
-    ).lean();
+    const documento = await guardarPreferencias(req.user!.id, cambios);
 
     const preferencias = normalizarPreferencias(documento as Record<string, unknown> | null);
     // El otro dispositivo del mismo usuario tiene que reprogramar sus alarmas
@@ -138,23 +140,7 @@ notificationRouter.post('/devices', requireRole(...TODOS), async (req, res, next
   try {
     const body = dispositivoSchema.parse(req.body);
 
-    // El token cambia de dueño si reaparece bajo otra cuenta: en un teléfono
-    // compartido, el docente nuevo no puede heredar las alertas del anterior.
-    const item = await DeviceModel.findOneAndUpdate(
-      { token: body.token },
-      {
-        $set: {
-          userId: req.user!.id,
-          platform: body.platform,
-          deviceName: body.deviceName,
-          appVersion: body.appVersion,
-          localClassReminders: body.localClassReminders,
-          lastSeenAt: new Date(),
-          deletedAt: null,
-        },
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
-    );
+    const item = await registrarDispositivo(req.user!.id, body);
 
     res.status(201).json({ ok: true, item: { _id: item._id, platform: item.platform } });
   } catch (err) {
@@ -165,9 +151,8 @@ notificationRouter.post('/devices', requireRole(...TODOS), async (req, res, next
 notificationRouter.delete('/devices', requireRole(...TODOS), async (req, res, next) => {
   try {
     const body = z.object({ token: z.string().min(10) }).parse(req.body);
-    // Solo el dueño puede darlo de baja: si no, cerrar sesión en un teléfono
-    // permitiría desactivar el de otra persona conociendo su token.
-    await DeviceModel.deleteOne({ token: body.token, userId: req.user!.id });
+    // Solo el dueño puede darlo de baja (ver `darDeBajaDispositivo`).
+    await darDeBajaDispositivo(body.token, req.user!.id);
     res.json({ ok: true });
   } catch (err) {
     next(err);
@@ -324,12 +309,9 @@ function ambitoPropio(req: { user?: { id: string; role: string } }): Record<stri
 
 notificationRouter.patch('/read-all', requireRole(...TODOS), async (req, res, next) => {
   try {
-    const resultado = await NotificationModel.updateMany(
-      { ...ambitoPropio(req), deletedAt: null, readAt: null },
-      { $set: { readAt: new Date() } },
-    );
+    const count = await marcarTodasLeidas({ ...ambitoPropio(req), deletedAt: null, readAt: null });
     emitSoloAUsuario(req.user!.id, 'sync:update', { entity: 'notification', action: 'read-all', id: req.user!.id });
-    res.json({ ok: true, count: resultado.modifiedCount ?? 0 });
+    res.json({ ok: true, count });
   } catch (err) {
     next(err);
   }
@@ -338,7 +320,7 @@ notificationRouter.patch('/read-all', requireRole(...TODOS), async (req, res, ne
 notificationRouter.patch('/:id/read', requireRole(...TODOS), async (req, res, next) => {
   try {
     const filter: Record<string, unknown> = { _id: req.params.id, deletedAt: null, ...ambitoPropio(req) };
-    const item = await NotificationModel.findOneAndUpdate(filter, { $set: { readAt: new Date() } }, { new: true });
+    const item = await marcarLeida(filter);
     if (!item) return res.status(404).json({ ok: false, message: 'Not found' });
     emitSoloAUsuario(String(item.userId), 'sync:update', { entity: 'notification', action: 'read', id: String(item._id) });
     res.json({ ok: true, item });
@@ -350,13 +332,8 @@ notificationRouter.patch('/:id/read', requireRole(...TODOS), async (req, res, ne
 notificationRouter.delete('/:id', requireRole(...TODOS), async (req, res, next) => {
   try {
     const filter: Record<string, unknown> = { _id: req.params.id, deletedAt: null, ...ambitoPropio(req) };
-    // Baja lógica: la clave de dedupe sigue ocupada, así que el escáner no
-    // vuelve a crear de inmediato lo que el docente acaba de descartar.
-    const item = await NotificationModel.findOneAndUpdate(
-      filter,
-      { $set: { deletedAt: new Date(), readAt: new Date() } },
-      { new: true },
-    );
+    // Baja lógica (ver `descartarNotificacion`).
+    const item = await descartarNotificacion(filter);
     if (!item) return res.status(404).json({ ok: false, message: 'Not found' });
     emitSoloAUsuario(String(item.userId), 'sync:update', { entity: 'notification', action: 'delete', id: String(item._id) });
     res.json({ ok: true });

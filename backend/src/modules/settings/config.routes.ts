@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { identificar, requireRole } from '../../middlewares/auth.js';
-import { ConfigModel } from '../../models/config.model.js';
+import * as configService from './config.service.js';
 import { auditChange } from '../../shared/audit.js';
 
 export const configRouter = Router();
@@ -44,7 +44,7 @@ const CLAVES_CON_RUTA_PROPIA = ['descargas', 'report_template'];
 
 configRouter.get('/', requireRole('ADMIN', 'COORDINATOR'), async (_req, res, next) => {
   try {
-    const items = await ConfigModel.find({ deletedAt: null }).lean();
+    const items = await configService.listarConfiguraciones();
     res.json({ ok: true, items });
   } catch (err) {
     next(err);
@@ -73,12 +73,8 @@ configRouter.post('/', requireRole('ADMIN'), async (req, res, next) => {
 
     const value = esquema.parse(req.body.value);
 
-    const antes = await ConfigModel.findOne({ key }).lean();
-    const item = await ConfigModel.findOneAndUpdate(
-      { key },
-      { $set: { key, value, deletedAt: null } },
-      { upsert: true, new: true },
-    );
+    const antes = await configService.buscarConfiguracion(key);
+    const item = await configService.guardarConfiguracion(key, value);
 
     // Igual que `PUT /descargas`: cambiar la configuración del sistema es de las
     // cosas que hay que poder mirar después y saber quién las hizo.

@@ -1,11 +1,17 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import * as campo from '../../shared/validation.js';
-import { SubjectModel } from '../../models/subject.model.js';
 import { identificar, requireRole } from '../../middlewares/auth.js';
 import { acotarPorAlcance } from '../../domains/scope/program-scope.js';
 import { buscarPrograma } from '../../domains/catalog/uts.js';
 import { emitToUser } from '../../shared/socket.js';
+import {
+  actualizarMateria,
+  buscarMateria,
+  crearMateria,
+  darDeBajaMateria,
+  listarMaterias,
+} from './subject.service.js';
 
 export const subjectRouter = Router();
 
@@ -35,11 +41,7 @@ subjectRouter.get('/', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), async (
       const term = new RegExp(escaped, 'i');
       filter.$or = [{ name: term }, { code: term }];
     }
-    const { skip, limit } = campo.saltoYTope(query);
-    const [items, total] = await Promise.all([
-      SubjectModel.find(filter).sort({ period: -1, code: 1 }).skip(skip).limit(limit).lean(),
-      SubjectModel.countDocuments(filter),
-    ]);
+    const [items, total] = await listarMaterias(filter, campo.saltoYTope(query));
     res.json(campo.respuestaPaginada(items, total, query));
   } catch (err) {
     next(err);
@@ -55,7 +57,7 @@ subjectRouter.get('/:id', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), asyn
     if (req.alcance && !req.alcance.total) {
       filter = acotarPorAlcance(filter, '_id', req.alcance.subjectIds);
     }
-    const item = await SubjectModel.findOne(filter).lean();
+    const item = await buscarMateria(filter);
     if (!item) return res.status(404).json({ ok: false, message: 'Not found' });
     res.json({ ok: true, item });
   } catch (err) {
@@ -87,7 +89,7 @@ subjectRouter.post('/', requireRole('ADMIN', 'PROFESSOR'), async (req, res, next
       return res.status(403).json({ ok: false, message: 'Forbidden' });
     }
 
-    const item = await SubjectModel.create(body);
+    const item = await crearMateria(body);
     emitToUser(String(item.professorId), 'sync:update', { entity: 'subject', action: 'create', id: item.id });
     res.status(201).json({ ok: true, item });
   } catch (err) {
@@ -147,11 +149,7 @@ subjectRouter.patch('/:id', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), as
     if (req.alcance && !req.alcance.total) {
       filter = acotarPorAlcance(filter, '_id', req.alcance.subjectIds);
     }
-    const item = await SubjectModel.findOneAndUpdate(
-      filter,
-      { $set: body },
-      { new: true }
-    );
+    const item = await actualizarMateria(filter, body);
     if (!item) return res.status(404).json({ ok: false, message: 'Not found' });
     emitToUser(String(item.professorId), 'sync:update', { entity: 'subject', action: 'update', id: item.id });
     res.json({ ok: true, item });
@@ -162,11 +160,7 @@ subjectRouter.patch('/:id', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), as
 
 subjectRouter.delete('/:id', requireRole('ADMIN'), async (req, res, next) => {
   try {
-    const item = await SubjectModel.findOneAndUpdate(
-      { _id: req.params.id, deletedAt: null },
-      { $set: { deletedAt: new Date(), status: 'DELETED' } },
-      { new: true }
-    );
+    const item = await darDeBajaMateria(String(req.params.id));
     if (!item) return res.status(404).json({ ok: false, message: 'Not found' });
     emitToUser(String(item.professorId), 'sync:update', { entity: 'subject', action: 'delete', id: item.id });
     res.json({ ok: true });

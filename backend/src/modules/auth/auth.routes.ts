@@ -1,9 +1,6 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
-import { UserModel } from '../../models/user.model.js';
-import { SessionModel } from '../../models/session.model.js';
-import { ProfessorModel } from '../../models/professor.model.js';
 import { exigirSesion, identificar, requireRole } from '../../middlewares/auth.js';
 import { signAccessToken, signRefreshToken, verifyRefreshToken } from '../../shared/jwt.js';
 import { daysFromNow, hashToken } from '../../shared/security.js';
@@ -27,6 +24,7 @@ import {
   requestPasswordReset,
   resetPassword,
 } from './recovery.service.js';
+import * as authService from './auth.service.js';
 
 // `MAX_PASSWORD`, `passwordEntrante` y `passwordNueva` viven en
 // `shared/validation.js`: la política de una contraseña nueva la fijan tres
@@ -93,11 +91,11 @@ authRouter.post('/register', identificar, requireRole('ADMIN'), async (req, res,
         }),
     }).parse(req.body);
 
-    const exists = await UserModel.findOne({ email: body.email });
+    const exists = await authService.buscarUsuarioPorCorreo(body.email);
     if (exists) return res.status(409).json({ ok: false, message: 'Email already in use' });
 
     const passwordHash = await bcrypt.hash(body.password, 12);
-    const user = await UserModel.create({
+    const user = await authService.crearUsuario({
       email: body.email,
       passwordHash,
       role: body.role,
@@ -107,7 +105,7 @@ authRouter.post('/register', identificar, requireRole('ADMIN'), async (req, res,
     });
 
     if (body.role === 'PROFESSOR') {
-      await ProfessorModel.create({
+      await authService.crearFichaDocente({
         userId: user.id,
         employeeCode: body.employeeCode ?? null,
         photoUrl: body.photoUrl ?? null,
@@ -115,7 +113,7 @@ authRouter.post('/register', identificar, requireRole('ADMIN'), async (req, res,
     }
 
     const { accessToken, refreshToken } = signPair({ id: user.id, role: user.role, tenantId: user.tenantId?.toString() });
-    await SessionModel.create({
+    await authService.crearSesion({
       userId: user.id,
       refreshTokenHash: hashToken(refreshToken),
       expiresAt: daysFromNow(DIAS_DE_SESION),
@@ -141,7 +139,7 @@ authRouter.post('/login', async (req, res, next) => {
       deviceId: campoIdDispositivo,
     }).parse(req.body);
 
-    const user = await UserModel.findOne({ email: body.email, deletedAt: null });
+    const user = await authService.buscarUsuarioActivoPorCorreo(body.email);
     if (!user) return res.status(401).json({ ok: false, message: 'Invalid credentials' });
 
     const ok = await bcrypt.compare(body.password, user.passwordHash);
@@ -151,9 +149,7 @@ authRouter.post('/login', async (req, res, next) => {
     // La comprobación va aquí, después de validar la contraseña: hacerlo antes
     // permitiría averiguar qué correos están registrados probando cualquiera.
     if (user.role === 'PROFESSOR') {
-      const ficha = await ProfessorModel.findOne({ userId: user._id, deletedAt: null })
-        .select('estado motivoRechazo')
-        .lean();
+      const ficha = await authService.buscarEstadoDeFicha(user._id, 'estado motivoRechazo');
 
       if (ficha?.estado === 'PENDIENTE') {
         return res.status(403).json({
@@ -186,7 +182,7 @@ authRouter.post('/login', async (req, res, next) => {
       canal: canalDeOrigen(req.headers.origin, ORIGENES_APP_ESCRITORIO),
     });
 
-    await SessionModel.create({
+    await authService.crearSesion({
       userId: user.id,
       refreshTokenHash: hashToken(refreshToken),
       expiresAt: daysFromNow(DIAS_DE_SESION),
@@ -235,27 +231,19 @@ authRouter.post('/refresh', async (req, res, next) => {
     const tokenHash = hashToken(body.refreshToken);
     const deviceIdHash = hashDeDispositivo(body.deviceId);
 
-    const user = await UserModel.findById(payload.sub);
+    const user = await authService.buscarUsuarioPorId(payload.sub);
     if (!user || user.deletedAt) {
       // Cierra por si acaso la sesión que ese token identifica, sin filtrar
       // si existía: la respuesta es la misma tanto si el usuario no existe
       // como si la sesión ya no era válida.
-      await SessionModel.updateMany(
-        { userId: payload.sub, refreshTokenHash: tokenHash, revokedAt: null },
-        { $set: { revokedAt: new Date() } },
-      );
+      await authService.revocarSesionesPorToken(payload.sub, tokenHash);
       return res.status(401).json({ ok: false, message: 'Invalid session' });
     }
 
     if (user.role === 'PROFESSOR') {
-      const ficha = await ProfessorModel.findOne({ userId: user._id, deletedAt: null })
-        .select('estado')
-        .lean();
+      const ficha = await authService.buscarEstadoDeFicha(user._id, 'estado');
       if (ficha?.estado && ficha.estado !== 'APROBADO') {
-        await SessionModel.updateMany(
-          { userId: user._id, revokedAt: null },
-          { $set: { revokedAt: new Date() } },
-        );
+        await authService.revocarSesionesDeUsuario(user._id);
         return res.status(401).json({ ok: false, message: 'Invalid session' });
       }
     }
@@ -283,7 +271,7 @@ authRouter.post('/refresh', async (req, res, next) => {
      * condición `refreshTokenHash: tokenHash`, y la que pierde se entera en
      * el momento en vez de arrastrar un token ya inservible.
      */
-    const session = await SessionModel.findOneAndUpdate(
+    const session = await authService.rotarSesion(
       {
         userId: payload.sub,
         refreshTokenHash: tokenHash,
@@ -294,15 +282,13 @@ authRouter.post('/refresh', async (req, res, next) => {
         deviceIdHash: deviceIdHash ? { $in: [null, deviceIdHash] } : null,
       },
       {
-        $set: {
-          refreshTokenHash: hashToken(pair.refreshToken),
-          previousRefreshTokenHash: tokenHash,
-          rotatedAt: new Date(),
-          expiresAt: daysFromNow(DIAS_DE_SESION),
-          // Una sesión anterior a la atadura queda atada al primer equipo que
-          // la renueva mandando su identificador: es el que ya la tenía.
-          ...(deviceIdHash ? { deviceIdHash } : {}),
-        },
+        refreshTokenHash: hashToken(pair.refreshToken),
+        previousRefreshTokenHash: tokenHash,
+        rotatedAt: new Date(),
+        expiresAt: daysFromNow(DIAS_DE_SESION),
+        // Una sesión anterior a la atadura queda atada al primer equipo que
+        // la renueva mandando su identificador: es el que ya la tenía.
+        ...(deviceIdHash ? { deviceIdHash } : {}),
       },
     );
 
@@ -313,16 +299,9 @@ authRouter.post('/refresh', async (req, res, next) => {
        * quien lo copió no entra, y el dueño solo tiene que volver a iniciar
        * sesión en su equipo, que es lo que tocaba para cortar el acceso.
        */
-      const viva = await SessionModel.findOne({
-        userId: payload.sub,
-        refreshTokenHash: tokenHash,
-        revokedAt: null,
-        expiresAt: { $gt: new Date() },
-      })
-        .select('deviceIdHash')
-        .lean();
+      const viva = await authService.buscarSesionViva(payload.sub, tokenHash);
       if (viva && !dispositivoAutorizado(viva.deviceIdHash, deviceIdHash)) {
-        await SessionModel.updateOne({ _id: viva._id }, { $set: { revokedAt: new Date() } });
+        await authService.revocarSesionPorId(viva._id);
         console.warn(`[auth] refresh desde otro equipo para ${payload.sub}: sesión revocada.`);
         return res.status(401).json({ ok: false, message: 'Invalid session' });
       }
@@ -337,7 +316,7 @@ authRouter.post('/refresh', async (req, res, next) => {
        * reintentos simultáneos no pueden ganar los dos.
        */
       const ahora = Date.now();
-      const enGracia = await SessionModel.findOneAndUpdate(
+      const enGracia = await authService.rotarSesion(
         {
           userId: payload.sub,
           previousRefreshTokenHash: tokenHash,
@@ -347,11 +326,9 @@ authRouter.post('/refresh', async (req, res, next) => {
           deviceIdHash: deviceIdHash ? { $in: [null, deviceIdHash] } : null,
         },
         {
-          $set: {
-            refreshTokenHash: hashToken(pair.refreshToken),
-            expiresAt: daysFromNow(DIAS_DE_SESION),
-            ...(deviceIdHash ? { deviceIdHash } : {}),
-          },
+          refreshTokenHash: hashToken(pair.refreshToken),
+          expiresAt: daysFromNow(DIAS_DE_SESION),
+          ...(deviceIdHash ? { deviceIdHash } : {}),
         },
       );
       if (enGracia) return res.json({ ok: true, ...pair });
@@ -366,15 +343,9 @@ authRouter.post('/refresh', async (req, res, next) => {
        * él nunca encuentra nada y la detección de reuso quedaba muerta en la
        * práctica.
        */
-      const reutilizada = await SessionModel.exists({
-        userId: payload.sub,
-        previousRefreshTokenHash: tokenHash,
-      });
+      const reutilizada = await authService.existeSesionConTokenPrevio(payload.sub, tokenHash);
       if (reutilizada) {
-        await SessionModel.updateMany(
-          { userId: payload.sub, revokedAt: null },
-          { $set: { revokedAt: new Date() } },
-        );
+        await authService.revocarSesionesDeUsuario(payload.sub);
         console.warn(`[auth] refresh token reutilizado por ${payload.sub}: sesiones revocadas.`);
       }
       return res.status(401).json({ ok: false, message: 'Invalid session' });
@@ -426,7 +397,7 @@ authRouter.post('/password', identificar, exigirSesion, passwordChangeLimit, asy
       })
       .parse(req.body);
 
-    const user = await UserModel.findOne({ _id: req.user!.id, deletedAt: null });
+    const user = await authService.buscarUsuarioActivoPorId(req.user!.id);
     if (!user) return res.status(404).json({ ok: false, message: 'Not found' });
 
     const correcta = await bcrypt.compare(body.currentPassword, user.passwordHash);
@@ -447,10 +418,7 @@ authRouter.post('/password', identificar, exigirSesion, passwordChangeLimit, asy
     user.passwordHash = await bcrypt.hash(body.newPassword, 12);
     await user.save();
 
-    await SessionModel.updateMany(
-      { userId: user.id, revokedAt: null },
-      { $set: { revokedAt: new Date() } },
-    );
+    await authService.revocarSesionesDeUsuario(user.id);
 
     const { accessToken, refreshToken } = signPair({
       id: user.id,
@@ -459,7 +427,7 @@ authRouter.post('/password', identificar, exigirSesion, passwordChangeLimit, asy
       studentId: user.studentId?.toString(),
       canal: req.user!.canal ?? 'app',
     });
-    await SessionModel.create({
+    await authService.crearSesion({
       userId: user.id,
       refreshTokenHash: hashToken(refreshToken),
       expiresAt: daysFromNow(DIAS_DE_SESION),
@@ -493,10 +461,7 @@ authRouter.post('/password', identificar, exigirSesion, passwordChangeLimit, asy
 authRouter.post('/logout', async (req, res, next) => {
   try {
     const body = z.object({ refreshToken: z.string().min(1).max(4096) }).parse(req.body);
-    await SessionModel.updateMany(
-      { refreshTokenHash: hashToken(body.refreshToken), revokedAt: null },
-      { $set: { revokedAt: new Date() } }
-    );
+    await authService.revocarSesionesPorHash(hashToken(body.refreshToken));
     res.json({ ok: true });
   } catch (err) {
     next(err);
@@ -561,9 +526,7 @@ authRouter.post('/recovery/reset', recoveryResetLimit, async (req, res, next) =>
 });
 
 authRouter.get('/me', identificar, exigirSesion, async (req, res) => {
-  const user = await UserModel.findById(req.user!.id)
-    .select('_id email role fullName studentId tenantId photoUrl lastLoginAt createdAt updatedAt avisoUsoVistoEn avisoUsoVersion')
-    .lean();
+  const user = await authService.buscarPerfilPropio(req.user!.id);
   if (!user) return res.status(404).json({ ok: false, message: 'Not found' });
   const { avisoUsoVistoEn, avisoUsoVersion, ...resto } = user;
   // `id`, no el `_id` crudo de `lean()`: es la misma forma que devuelve
@@ -596,10 +559,7 @@ authRouter.post('/aviso-uso', identificar, exigirSesion, async (req, res, next) 
     const { version } = z
       .object({ version: z.coerce.number().int().min(1).max(AVISO_USO_VERSION).default(AVISO_USO_VERSION) })
       .parse(req.body ?? {});
-    await UserModel.updateOne(
-      { _id: req.user!.id, deletedAt: null },
-      { $set: { avisoUsoVistoEn: new Date(), avisoUsoVersion: version } },
-    );
+    await authService.marcarAvisoDeUsoVisto(req.user!.id, version);
     res.json({ ok: true, avisoUsoPendiente: avisoUsoPendiente(new Date(), version) });
   } catch (err) {
     next(err);

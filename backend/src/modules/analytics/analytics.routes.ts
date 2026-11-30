@@ -2,12 +2,20 @@ import { Router } from 'express';
 import { dentroDelAlcanceDePrograma } from '../../domains/scope/program-scope.js';
 import { z } from 'zod';
 import { identificar, requireRole } from '../../middlewares/auth.js';
-import { StudentModel } from '../../models/student.model.js';
-import { SubjectModel } from '../../models/subject.model.js';
-import { RiskFeedbackModel } from '../../models/risk-feedback.model.js';
 import { getProfessorScope } from '../../shared/professor-scope.js';
 import { emitToUser } from '../../shared/socket.js';
-import { computeAcademicRecords, type AcademicFilter, type AcademicRecord } from '../../shared/academic.service.js';
+import type { AcademicFilter, AcademicRecord } from '../../shared/academic.service.js';
+import {
+  abrirSeguimiento,
+  anotarIntervencion,
+  buscarCasoPorSeguimiento,
+  cerrarSeguimiento,
+  haySeguimientoEnCurso,
+  registrosDelPeriodo,
+  seguimientosAnotados,
+  seguimientosDelCaso,
+  totalesGlobales,
+} from './analytics.service.js';
 import { cortesEnAlerta } from '../../domains/risk/alerta-corte.js';
 
 export const analyticsRouter = Router();
@@ -29,16 +37,24 @@ async function scopedFilter(req: any): Promise<AcademicFilter> {
   return {};
 }
 
+/** `?period=AAAA-N` opcional: sin él, el semestre vigente (ver `registrosDelPeriodo`). */
+const consultaDePeriodo = z.object({ period: z.string().regex(/^\d{4}-[12]$/).optional() });
+
 analyticsRouter.get('/dashboard', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR', 'STUDENT'), async (req, res, next) => {
   try {
+    const { period } = consultaDePeriodo.parse(req.query);
     const filter = await scopedFilter(req);
-    const records = await computeAcademicRecords(filter);
+    const esDocente = req.user?.role === 'PROFESSOR';
+    const [records, scopeDocente] = await Promise.all([
+      registrosDelPeriodo(filter, period),
+      esDocente ? getProfessorScope(req.user!.id) : Promise.resolve(null),
+    ]);
 
     // Totales de estudiantes/materias (alcance real por rol).
     let totalStudents: number;
     let totalSubjects: number;
-    if (req.user?.role === 'PROFESSOR') {
-      const scope = await getProfessorScope(req.user.id);
+    if (esDocente && scopeDocente) {
+      const scope = scopeDocente;
       totalStudents = scope.studentIds.length;
       totalSubjects = scope.subjectIds.length;
     } else if (req.user?.role === 'STUDENT') {
@@ -52,10 +68,7 @@ analyticsRouter.get('/dashboard', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR
       totalStudents = req.alcance.studentIds.length;
       totalSubjects = req.alcance.subjectIds.length;
     } else {
-      [totalStudents, totalSubjects] = await Promise.all([
-        StudentModel.countDocuments({ deletedAt: null }),
-        SubjectModel.countDocuments({ deletedAt: null }),
-      ]);
+      ({ totalStudents, totalSubjects } = await totalesGlobales());
     }
 
     // Promedio ACTUAL (parcial): refleja el desempeño con lo ya calificado.
@@ -145,27 +158,11 @@ analyticsRouter.patch('/risks/intervencion', requireRole('ADMIN', 'PROFESSOR', '
       return res.status(403).json({ ok: false, message: 'Fuera de tu alcance' });
     }
 
-    const item = await RiskFeedbackModel.findOneAndUpdate(
-      { studentId: body.studentId, subjectId: body.subjectId, period: body.period },
-      {
-        $set: {
-          interventionStatus: body.estado,
-          interventionNote: body.nota,
-          interventionAt: new Date(),
-          interventionBy: req.user?.id,
-          // El caso es del docente de la materia: si anota coordinación, queda
-          // en `interventionBy` y el caso no cambia de dueño.
-          ...(req.user?.role === 'PROFESSOR' ? { teacherId: req.user.id } : {}),
-        },
-        // Solo al crear: si el caso ya existe porque el modelo lo registró, su
-        // predicción original no debe reescribirse con un valor de relleno.
-        $setOnInsert: {
-          predictedLevel: 'MEDIUM',
-          ...(req.user?.role === 'PROFESSOR' ? {} : await docenteDeLaMateria(body.subjectId)),
-        },
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
+    const item = await anotarIntervencion({
+      ...body,
+      actorId: req.user?.id,
+      esDocente: req.user?.role === 'PROFESSOR',
+    });
 
     emitToUser(String(req.user?.id), 'sync:update', {
       entity: 'risk',
@@ -180,37 +177,6 @@ analyticsRouter.patch('/risks/intervencion', requireRole('ADMIN', 'PROFESSOR', '
 });
 
 // ── Seguimiento: episodios de acompañamiento ────────────────────────────────
-
-/** Nivel de riesgo actual del estudiante en la materia, según el motor canónico. */
-async function nivelActualDe(
-  studentId: string,
-  subjectId: string,
-  period: string,
-  teacherId?: string,
-): Promise<'BAJO' | 'MEDIO' | 'ALTO'> {
-  const filter: AcademicFilter = { studentId, period };
-  if (teacherId) filter.teacherId = teacherId;
-  const records = await computeAcademicRecords(filter);
-  const record = records.find(r => String(r.subjectId) === subjectId);
-  const nivel = record?.riesgo.nivel;
-  return nivel === 'ALTO' || nivel === 'MEDIO' ? nivel : 'BAJO';
-}
-
-function progresoEntre(desde: string, hasta: string): 'MEJORA' | 'IGUAL' | 'EMPEORA' {
-  const peso: Record<string, number> = { BAJO: 0, MEDIO: 1, ALTO: 2 };
-  const delta = (peso[hasta] ?? 0) - (peso[desde] ?? 0);
-  return delta < 0 ? 'MEJORA' : delta > 0 ? 'EMPEORA' : 'IGUAL';
-}
-
-/**
- * Dueño de un caso que abre alguien que no es su docente (coordinación,
- * ADMIN): el docente de la materia. Sin esto el caso nacía sin `teacherId` y
- * los recordatorios de seguimiento no le llegaban a nadie.
- */
-async function docenteDeLaMateria(subjectId: string): Promise<Record<string, unknown>> {
-  const materia = await SubjectModel.findById(subjectId).select('professorId').lean();
-  return materia?.professorId ? { teacherId: materia.professorId } : {};
-}
 
 /**
  * Si el caso (estudiante, materia) es de quien llama: del docente por matrícula,
@@ -244,30 +210,8 @@ analyticsRouter.get('/risks/seguimientos', requireRole('ADMIN', 'PROFESSOR', 'CO
       return res.status(403).json({ ok: false, message: 'Fuera de tu alcance' });
     }
 
-    const caso = await RiskFeedbackModel.findOne({
-      studentId: query.studentId,
-      subjectId: query.subjectId,
-      period: query.period,
-    }).lean();
-
-    const episodios = [...(caso?.seguimientos ?? [])].reverse();
-    const nivelActual = await nivelActualDe(
-      query.studentId,
-      query.subjectId,
-      query.period,
-      req.user?.role === 'PROFESSOR' ? req.user.id : undefined,
-    );
-    const abierto = episodios.find(e => e.estado === 'EN_CURSO');
-
-    res.json({
-      ok: true,
-      items: episodios,
-      huboNegado: episodios.some(e => e.estado === 'NEGADO'),
-      nivelActual,
-      // El progreso del episodio abierto: cómo está hoy frente a cómo estaba
-      // cuando el docente decidió intervenir. Lo calcula el servidor.
-      progreso: abierto ? progresoEntre(String(abierto.nivelAlCrear), nivelActual) : null,
-    });
+    const detalle = await seguimientosDelCaso(query, req.user?.role === 'PROFESSOR' ? req.user.id : undefined);
+    res.json({ ok: true, ...detalle });
   } catch (err) {
     next(err);
   }
@@ -296,52 +240,18 @@ analyticsRouter.post('/risks/seguimientos', requireRole('ADMIN', 'PROFESSOR', 'C
 
     // Un episodio abierto a la vez: el recordatorio y el progreso hablan de
     // «el seguimiento» de este caso, y con dos abiertos ninguno sabría cuál.
-    const previo = await RiskFeedbackModel.findOne({
-      studentId: body.studentId,
-      subjectId: body.subjectId,
-      period: body.period,
-      'seguimientos.estado': 'EN_CURSO',
-    }).lean();
-    if (previo) {
+    if (await haySeguimientoEnCurso(body)) {
       return res.status(409).json({
         ok: false,
         message: 'Ya hay un seguimiento en curso para este estudiante en esta materia. Ciérralo antes de abrir otro.',
       });
     }
 
-    const nivelAlCrear = await nivelActualDe(
-      body.studentId,
-      body.subjectId,
-      body.period,
-      req.user?.role === 'PROFESSOR' ? req.user.id : undefined,
-    );
-
-    const item = await RiskFeedbackModel.findOneAndUpdate(
-      { studentId: body.studentId, subjectId: body.subjectId, period: body.period },
-      {
-        $push: {
-          seguimientos: {
-            accion: body.accion,
-            nota: body.nota,
-            estado: 'EN_CURSO',
-            nivelAlCrear,
-            creadoPor: req.user?.id,
-            creadoEn: new Date(),
-          },
-        },
-        // El caso es del docente de la materia: si abre el episodio
-        // coordinación, queda en `creadoPor` y los recordatorios siguen
-        // llegándole al docente.
-        ...(req.user?.role === 'PROFESSOR' ? { $set: { teacherId: req.user.id } } : {}),
-        // Solo al crear el caso: si ya existía por el modelo, su predicción no
-        // se pisa con un valor de relleno.
-        $setOnInsert: {
-          predictedLevel: 'MEDIUM',
-          ...(req.user?.role === 'PROFESSOR' ? {} : await docenteDeLaMateria(body.subjectId)),
-        },
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
+    const item = await abrirSeguimiento({
+      ...body,
+      actorId: req.user?.id,
+      esDocente: req.user?.role === 'PROFESSOR',
+    });
 
     emitToUser(String(req.user?.id), 'sync:update', { entity: 'risk', action: 'update', id: String(item._id) });
     res.status(201).json({ ok: true, item: item.seguimientos[item.seguimientos.length - 1] });
@@ -362,38 +272,28 @@ analyticsRouter.patch('/risks/seguimientos/:id', requireRole('ADMIN', 'PROFESSOR
       nota: z.string().max(500).default(''),
     }).parse(req.body);
 
-    const caso = await RiskFeedbackModel.findOne({ 'seguimientos._id': req.params.id });
+    const caso = await buscarCasoPorSeguimiento(String(req.params.id));
     if (!caso) return res.status(404).json({ ok: false, message: 'Seguimiento no encontrado' });
 
     if (!(await exigirAlcance(req, String(caso.studentId), String(caso.subjectId)))) {
       return res.status(403).json({ ok: false, message: 'Fuera de tu alcance' });
     }
 
-    const episodio = (caso.seguimientos as any).id(req.params.id);
-    if (!episodio) return res.status(404).json({ ok: false, message: 'Seguimiento no encontrado' });
-    if (episodio.estado !== 'EN_CURSO') {
+    const cierre = await cerrarSeguimiento(
+      caso,
+      String(req.params.id),
+      body,
+      req.user?.role === 'PROFESSOR' ? req.user.id : undefined,
+    );
+    if (cierre.estado === 'no-encontrado') {
+      return res.status(404).json({ ok: false, message: 'Seguimiento no encontrado' });
+    }
+    if (cierre.estado === 'ya-cerrado') {
       return res.status(409).json({ ok: false, message: 'Este seguimiento ya está cerrado.' });
     }
 
-    const nivelAlCerrar = await nivelActualDe(
-      String(caso.studentId),
-      String(caso.subjectId),
-      String(caso.period),
-      req.user?.role === 'PROFESSOR' ? req.user.id : undefined,
-    );
-
-    episodio.estado = body.resultado;
-    episodio.notaCierre = body.nota;
-    episodio.nivelAlCerrar = nivelAlCerrar;
-    episodio.cerradoEn = new Date();
-    await caso.save();
-
     emitToUser(String(req.user?.id), 'sync:update', { entity: 'risk', action: 'update', id: String(caso._id) });
-    res.json({
-      ok: true,
-      item: episodio,
-      progreso: progresoEntre(String(episodio.nivelAlCrear), nivelAlCerrar),
-    });
+    res.json({ ok: true, item: cierre.episodio, progreso: cierre.progreso });
   } catch (err) {
     next(err);
   }
@@ -402,16 +302,17 @@ analyticsRouter.patch('/risks/seguimientos/:id', requireRole('ADMIN', 'PROFESSOR
 
 analyticsRouter.get('/risks', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), async (req, res, next) => {
   try {
+    const { period } = consultaDePeriodo.parse(req.query);
     const filter = await scopedFilter(req);
-    const records = await computeAcademicRecords(filter);
+    // Un solo semestre, acotado en la agregación: el vigente o, si aún no tiene
+    // datos, el más reciente que sí tenga.
+    const records = await registrosDelPeriodo(filter, period);
 
-    // Cortes completos por debajo de 3.0 en el semestre más reciente: la misma
-    // regla que la alerta temprana. Un estudiante con uno entra en la lista
-    // aunque su riesgo esté en BAJO, porque es a esta lista adonde lleva el
-    // aviso y desde aquí se abre el seguimiento.
-    const actual = records.reduce((max, r) => (r.period > max ? r.period : max), '');
-    const cortesBajosDe = (r: AcademicRecord) =>
-      r.period === actual ? cortesEnAlerta(r.cortes, r.cortesCompletos) : [];
+    // Cortes completos por debajo de 3.0: la misma regla que la alerta
+    // temprana. Un estudiante con uno entra en la lista aunque su riesgo esté
+    // en BAJO, porque es a esta lista adonde lleva el aviso y desde aquí se
+    // abre el seguimiento.
+    const cortesBajosDe = (r: AcademicRecord) => cortesEnAlerta(r.cortes, r.cortesCompletos);
 
     // Un registro por estudiante: el peor riesgo entre sus materias que piden atención.
     const peor = new Map<string, AcademicRecord>();
@@ -431,12 +332,7 @@ analyticsRouter.get('/risks', requireRole('ADMIN', 'PROFESSOR', 'COORDINATOR'), 
      * el tablero informaba lo mismo cada semana y no había forma de saber cuál
      * ya estaba atendido.
      */
-    const seguimientos = await RiskFeedbackModel.find({
-      deletedAt: null,
-      studentId: { $in: enRiesgo.map(r => r.studentId) },
-    })
-      .select('studentId subjectId interventionStatus interventionNote interventionAt')
-      .lean();
+    const seguimientos = await seguimientosAnotados(enRiesgo.map(r => r.studentId));
 
     const porCaso = new Map(
       seguimientos.map(s => [`${String(s.studentId)}|${String(s.subjectId)}`, s])

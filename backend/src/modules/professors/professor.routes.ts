@@ -2,8 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import * as campo from '../../shared/validation.js';
 import { identificar, requireRole } from '../../middlewares/auth.js';
-import { ProfessorModel } from '../../models/professor.model.js';
-import { UserModel } from '../../models/user.model.js';
+import * as professorService from './professor.service.js';
 import { resolverIdInstitucion } from '../institutions/institution.service.js';
 import { emitToUser } from '../../shared/socket.js';
 import { auditChange } from '../../shared/audit.js';
@@ -41,11 +40,7 @@ const perfilPropioSchema = z.object({
 /** Ficha del docente que hace la petición. */
 professorRouter.get('/me', requireRole('PROFESSOR', 'ADMIN', 'COORDINATOR'), async (req, res, next) => {
   try {
-    const item = await ProfessorModel.findOne({ userId: req.user?.id, deletedAt: null })
-      // La institución va poblada: el perfil muestra a qué universidad
-      // pertenece, y el docente no la edita (`PATCH /me` no la acepta).
-      .populate('institutionId', 'institutionId nombre sigla activa')
-      .lean();
+    const item = await professorService.buscarFichaPropia(req.user?.id);
     if (!item) return res.status(404).json({ ok: false, message: 'Sin ficha de docente' });
     res.json({ ok: true, item });
   } catch (err) {
@@ -64,25 +59,16 @@ professorRouter.patch('/me', requireRole('PROFESSOR', 'ADMIN', 'COORDINATOR'), a
     const body = perfilPropioSchema.parse(req.body);
     const fullName = z.string().trim().min(3).max(120).optional().parse(req.body?.fullName);
 
-    const item = await ProfessorModel.findOneAndUpdate(
-      { userId: req.user?.id, deletedAt: null },
-      { $set: body },
-      { new: true }
-    );
+    const item = await professorService.actualizarFichaPropia(req.user?.id, body);
     if (!item) return res.status(404).json({ ok: false, message: 'Sin ficha de docente' });
 
     // El nombre y la foto que ve el resto de la aplicación viven en Usuario;
     // sin esto el perfil cambiaría y la barra superior seguiría con lo viejo.
     if (fullName || body.photoUrl !== undefined) {
-      await UserModel.updateOne(
-        { _id: req.user?.id },
-        {
-          $set: {
-            ...(fullName ? { fullName } : {}),
-            ...(body.photoUrl !== undefined ? { photoUrl: body.photoUrl } : {}),
-          },
-        }
-      );
+      await professorService.actualizarCuenta(req.user?.id, {
+        ...(fullName ? { fullName } : {}),
+        ...(body.photoUrl !== undefined ? { photoUrl: body.photoUrl } : {}),
+      });
     }
 
     // Solo a quien lo cambió: el perfil de un docente no le importa al resto.
@@ -165,10 +151,7 @@ professorRouter.get('/', requireRole('ADMIN', 'COORDINATOR'), async (req, res, n
        * También hace buscable el `fullName` de la cuenta, que es lo único que
        * tiene una ficha creada desde Personal sin `nombres`/`apellidos`.
        */
-      const cuentas = await UserModel.find({ $or: [{ email: patron }, { fullName: patron }] })
-        .select('_id')
-        .limit(200)
-        .lean();
+      const cuentas = await professorService.buscarCuentasPorPatron(patron);
 
       filtro.$or = [
         { nombres: patron },
@@ -180,15 +163,7 @@ professorRouter.get('/', requireRole('ADMIN', 'COORDINATOR'), async (req, res, n
 
     const pagina = campo.paginacionCon(100).parse(req.query);
     const { skip, limit } = campo.saltoYTope(pagina);
-    const [items, total] = await Promise.all([
-      ProfessorModel.find(filtro)
-        .populate('userId', 'fullName email')
-        .sort({ apellidos: 1, nombres: 1 })
-        .skip(skip)
-        .limit(limit)
-        .lean(),
-      ProfessorModel.countDocuments(filtro),
-    ]);
+    const [items, total] = await professorService.listarFichas(filtro, skip, limit);
     res.json(campo.respuestaPaginada(items, total, pagina));
   } catch (err) {
     next(err);
@@ -216,7 +191,7 @@ professorRouter.patch('/:id', requireRole('ADMIN', 'COORDINATOR'), async (req, r
       esDirectorTrabajoGrado: z.boolean().optional(),
     }).parse(req.body);
 
-    const antes = await ProfessorModel.findOne({ _id: req.params.id, deletedAt: null }).lean();
+    const antes = await professorService.buscarFicha(String(req.params.id));
     if (!antes) return res.status(404).json({ ok: false, message: 'Not found' });
 
     // Una coordinacion no edita la ficha de un docente de otra carrera. El
@@ -234,7 +209,7 @@ professorRouter.patch('/:id', requireRole('ADMIN', 'COORDINATOR'), async (req, r
       }
     }
 
-    const item = await ProfessorModel.findOneAndUpdate({ _id: req.params.id, deletedAt: null }, { $set: body }, { new: true });
+    const item = await professorService.actualizarFicha(String(req.params.id), body);
     if (!item) return res.status(404).json({ ok: false, message: 'Not found' });
 
     // Quién le dio (o quitó) la dirección de trabajos de grado a quién es de
