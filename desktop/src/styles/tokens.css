@@ -238,12 +238,13 @@
 }
 
 /**
- * Dark mode - olive/lime scale (DESIGN.md S4 "Modo oscuro - paleta oliva/lima").
+ * Modo oscuro «verde noche» (DESIGN.md §4, diciembre de 2026).
  *
- * The previous dark theme painted the surfaces in the institutional green and
- * the body text in lime, which flattened the elevation steps and made large
- * blocks of text compete with the calls to action. Surfaces now use a neutral
- * olive ramp and lime is reserved for interaction only.
+ * Sustituye a la rampa oliva con primario lima. El oliva se leía pardo y
+ * apagado, y la lima como primario teñía de amarillo cada enlace activo y cada
+ * cifra destacada. Ahora las superficies son casi neutras con un matiz del
+ * verde institucional, el primario es ese verde aclarado hasta AA (#4cc38a) y
+ * la lima vuelve a ser lo que es en claro: un acento puntual.
  *
  * Elevation is carried by tonal contrast between surfaces, never by the accent:
  * bg -> surface -> surface-alt -> border.
@@ -251,84 +252,82 @@
 [data-theme='dark'] {
   color-scheme: dark;
 
-  --bg: #232922;
-  --bg-subtle: #2b2e26;
-  --surface: #33332a;
-  --surface-alt: #37382c;
-  --surface-hover: #3f4033;
+  --bg: #0e1412;
+  --bg-subtle: #121916;
+  --surface: #161e1b;
+  --surface-alt: #1b2420;
+  --surface-hover: #212b27;
   /* La contrapartida oscura de la superficie hundida va HACIA ABAJO, no hacia
      arriba: en oscuro elevarse es aclararse, así que un pozo se oscurece. */
-  --surface-sunken: #1e231d;
+  --surface-sunken: #111815;
   /* DESIGN.md allows the border tone at 25-35% for subtle dividers; this is
-     #696b3e resolved at 30% over the card surface, kept opaque so it also works
+     #3b4a43 resolved at 30% over the card surface, kept opaque so it also works
      on top of the glass surfaces. */
-  --border: #43442f;
-  --border-strong: #696b3e;
+  --border: #26312c;
+  --border-strong: #3b4a43;
 
-  --text: #edefdd;
-  --text-muted: #a6aa8a;
+  --text: #e7eeea;
+  --text-muted: #9dada5;
   /* Decorativo, nunca texto — contrapartida de #8794a3 en la rampa oliva. */
-  --text-subtle: #75785f;
-  --text-inverted: #232922;
+  --text-subtle: #66756e;
+  --text-inverted: #0e1412;
 
-  /* In dark mode lime becomes the primary interactive colour: it is the only
-     token allowed to carry emphasis, so it never fills a large surface. */
-  --primary: #cad225;
-  --primary-hover: #d8e04a;
-  --primary-active: #b8c018;
-  --primary-soft: #33371f;
-  --primary-tint: #3f4526;
-  --on-primary: #232922;
+  /* Primario: el verde institucional aclarado. Con la lima de primario cada
+     enlace activo, cada cifra y cada botón se leían amarillos. */
+  --primary: #4cc38a;
+  --primary-hover: #66d19d;
+  --primary-active: #3aae77;
+  --primary-soft: #12291f;
+  --primary-tint: #193628;
+  --on-primary: #08160f;
   --accent: #cad225;
-  /* En oscuro el acento ya es legible como texto sobre las superficies oliva
-     (9.9:1), así que --accent-strong no baja: bajarlo lo haría ilegible. */
+  /* En oscuro el acento ya es legible como texto sobre las superficies
+     (más de 10:1), así que --accent-strong no baja: bajarlo lo haría ilegible. */
   --accent-strong: #cad225;
-  --accent-secondary: #999e3c;
-  --accent-soft: #3a3d1c;
-  --on-accent: #232922;
+  --accent-secondary: #9aa33a;
+  --accent-soft: #242810;
+  --on-accent: #0e1412;
 
   /* Status tones are lightened from the canonical hex of DESIGN.md S4. The
-     canonical values are calibrated for text on white: over #33332a they land
+     canonical values are calibrated for text on white: over a dark card they land
      at 2.4-4.0:1, below the AA floor that S4 rule 5 and S15 require. The soft
      fills below are the dark counterparts of the light chips. */
   --success: #4ade80;
-  --success-soft: #1c3b23;
-  --success-border: #2f5c3a;
+  --success-soft: #0f2c1c;
+  --success-border: #1c4a30;
   --warning: #fbbf24;
-  --warning-soft: #40320f;
-  --warning-border: #6b5518;
+  --warning-soft: #33280b;
+  --warning-border: #5c4714;
   --danger: #f87171;
-  --danger-soft: #43201d;
-  --danger-border: #6e332f;
+  --danger-soft: #361818;
+  --danger-border: #5a2828;
   --info: #38bdf8;
-  --info-soft: #123a44;
-  --info-border: #1d5c6b;
+  --info-soft: #0c2733;
+  --info-border: #15465c;
 
-  --ring: #cad225;
+  --ring: #4cc38a;
 
-  /* En oscuro el primario ya es lima: el guion baja a la lima apagada y el
-     punto conserva la lima viva, así la firma sigue siendo de dos tramos. */
-  --firma-tallo: var(--accent-secondary);
+  /* Como en claro: guion en el primario (verde) y punto en lima. */
+  --firma-tallo: var(--primary);
 
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 0.3);
   --shadow-md: 0 1px 2px rgb(0 0 0 / 0.3), 0 4px 10px -2px rgb(0 0 0 / 0.32);
   --shadow-lg: 0 1px 3px rgb(0 0 0 / 0.3), 0 10px 20px -6px rgb(0 0 0 / 0.4);
   --shadow-pop: 0 2px 4px rgb(0 0 0 / 0.3), 0 16px 32px -10px rgb(0 0 0 / 0.5);
-  --shadow-primary: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 20px -6px rgb(202 210 37 / 0.22);
+  --shadow-primary: 0 1px 2px rgb(0 0 0 / 0.3), 0 8px 20px -6px rgb(76 195 138 / 0.22);
 
-  --glass-bg: rgb(51 51 42 / 0.76);
-  --glass-border: rgb(105 107 62 / 0.5);
+  --glass-bg: rgb(22 30 27 / 0.78);
+  --glass-border: rgb(59 74 67 / 0.6);
 
-  /* El degradado de marca en oscuro NO es lima: DESIGN.md §4 regla 2 prohíbe la
-     lima como fondo de superficie grande. Es la rampa oliva subiendo un paso,
-     con el velo lima al 12% para que siga leyéndose como la misma marca. */
-  --gradient-brand: linear-gradient(135deg, #3f4534 0%, #33332a 55%, #262b21 100%);
+  /* El degradado de marca en oscuro es verde profundo, nunca lima: DESIGN.md §4
+     regla 2 prohíbe la lima como fondo de superficie grande. */
+  --gradient-brand: linear-gradient(135deg, #1d4a36 0%, #163a2b 55%, #0f2a1f 100%);
   --gradient-accent: linear-gradient(135deg, #d8e04a 0%, #cad225 100%);
   --gradient-surface: linear-gradient(180deg, #363629 0%, #31312a 100%);
   --gradient-veil: radial-gradient(
     120% 120% at 85% 0%,
-    rgb(202 210 37 / 0.12) 0%,
-    rgb(202 210 37 / 0) 55%
+    rgb(76 195 138 / 0.1) 0%,
+    rgb(76 195 138 / 0) 55%
   );
 }
 

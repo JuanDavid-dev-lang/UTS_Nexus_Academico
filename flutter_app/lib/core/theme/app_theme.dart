@@ -91,32 +91,33 @@ class AppColors {
   // blanco: no es texto.
   static const accentSecondary = Color(0xFF8A9615);
 
-  // ── Modo oscuro — escala oliva (DESIGN.md §4) ──────────────────────────
-  // El modo oscuro anterior pintaba las superficies con el verde institucional
-  // y el texto en lima: las capas no se distinguían entre sí y los bloques de
-  // texto competían con los botones. Ahora las superficies son oliva neutro y
-  // la lima queda reservada a la interacción.
+  // ── Modo oscuro — «verde noche» (DESIGN.md §4) ──────────────────────────
+  // Igual que el escritorio desde diciembre de 2026: superficies casi neutras
+  // con un matiz del verde institucional, primario verde aclarado (#4CC38A) y
+  // la lima solo como acento. Sustituye a la rampa oliva con primario lima,
+  // que se leía parda y teñía de amarillo cada elemento activo.
   //
   // La elevación la marca el contraste tonal, nunca el acento:
   // bgDark → surfaceDark → surfaceAltDark → borderDark.
-  static const bgDark = Color(0xFF232922); // Fondo base
-  static const surfaceDark = Color(0xFF33332A); // Cards / paneles (elevación 1)
-  static const surfaceAltDark = Color(0xFF37382C); // Flotantes (elevación 2)
+  static const bgDark = Color(0xFF0E1412); // Fondo base
+  static const surfaceDark = Color(0xFF161E1B); // Cards / paneles (elevación 1)
+  static const surfaceAltDark = Color(0xFF1B2420); // Flotantes (elevación 2)
   // La contrapartida oscura del pozo va HACIA ABAJO: en oscuro elevarse es
   // aclararse, así que hundirse es oscurecerse.
-  static const surfaceSunkenDark = Color(0xFF1E231D);
-  // DESIGN.md admite el tono de borde al 25–35% en divisores sutiles; este es
-  // #696B3E resuelto al 30% sobre la superficie de card.
-  static const borderDark = Color(0xFF43442F);
-  static const borderStrongDark = Color(0xFF696B3E);
-  static const textDark = Color(0xFFEDEFDD); // Crema-lima, no lima puro
-  static const textMutedDark = Color(0xFFA6AA8A);
-  static const textSubtleDark = Color(0xFF75785F);
-  static const primarySoftDark = Color(0xFF33371F);
-  static const primaryTintDark = Color(0xFF3F4526);
+  static const surfaceSunkenDark = Color(0xFF111815);
+  // Borde sutil y borde fuerte de la misma rampa.
+  static const borderDark = Color(0xFF26312C);
+  static const borderStrongDark = Color(0xFF3B4A43);
+  static const textDark = Color(0xFFE7EEEA); // Blanco con un matiz verde
+  static const textMutedDark = Color(0xFF9DADA5);
+  static const textSubtleDark = Color(0xFF66756E);
+  // Primario del modo oscuro: el verde institucional aclarado hasta AA.
+  static const primaryDark = Color(0xFF4CC38A);
+  static const primarySoftDark = Color(0xFF12291F);
+  static const primaryTintDark = Color(0xFF193628);
 
   // Semánticos en oscuro. Los hex canónicos de §4 están calibrados para texto
-  // sobre blanco: sobre #33332A caen a 2.4–4.0:1, por debajo del mínimo AA que
+  // sobre blanco: sobre una tarjeta oscura caen por debajo del mínimo AA que
   // exigen la regla 5 de §4 y §15. Se aclaran para conservar el significado
   // (verde = éxito, rojo = peligro) cumpliendo contraste.
   static const successDark = Color(0xFF4ADE80);
@@ -125,16 +126,16 @@ class AppColors {
   static const infoDark = Color(0xFF38BDF8);
 
   // Fondos suaves para badges en oscuro (contrapartida de los chips claros).
-  static const successSoftDark = Color(0xFF1C3B23);
-  static const successBorderDark = Color(0xFF2F5C3A);
-  static const warningSoftDark = Color(0xFF40320F);
-  static const warningBorderDark = Color(0xFF6B5518);
-  static const dangerSoftDark = Color(0xFF43201D);
-  static const dangerBorderDark = Color(0xFF6E332F);
-  static const infoSoftDark = Color(0xFF123A44);
-  static const infoBorderDark = Color(0xFF1D5C6B);
-  static const accentSoftDark = Color(0xFF3A3D1C);
-  static const accentBorderDark = Color(0xFF585C2A);
+  static const successSoftDark = Color(0xFF0F2C1C);
+  static const successBorderDark = Color(0xFF1C4A30);
+  static const warningSoftDark = Color(0xFF33280B);
+  static const warningBorderDark = Color(0xFF5C4714);
+  static const dangerSoftDark = Color(0xFF361818);
+  static const dangerBorderDark = Color(0xFF5A2828);
+  static const infoSoftDark = Color(0xFF0C2733);
+  static const infoBorderDark = Color(0xFF15465C);
+  static const accentSoftDark = Color(0xFF242810);
+  static const accentBorderDark = Color(0xFF3A4018);
 }
 
 /// Sombras.
@@ -190,7 +191,7 @@ class AppShadows {
 ///
 /// Existe para que una pantalla no tenga que elegir a mano el par
 /// (color de texto, fondo suave) según el tema. Los chips claros de §4 sobre
-/// las superficies oliva no llegan a AA, así que cada tono tiene su versión
+/// las superficies oscuras no llegan a AA, así que cada tono tiene su versión
 /// oscura y se resuelve aquí, en un solo sitio.
 /// `brand` no es un estado: es énfasis de marca (etiqueta de rol, chip de
 /// identidad). Vive aquí para que esos realces se resuelvan por tema igual que
