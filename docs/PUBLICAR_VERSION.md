@@ -419,7 +419,10 @@ web (Vercel) ── en paralelo, no espera a nadie
    repositorio de instaladores. No genera el manifiesto.
 2. **`linux`** compila la AppImage, el `.deb` y el `.rpm`, firma lo que haga falta y los
    adjunta a esa misma Release.
-3. **`android`** compila el APK firmado y lo adjunta también.
+3. **`android`** compila tres APK firmados —uno por procesador (`_arm64-v8a`,
+   `_armeabi-v7a`) y el universal— y los adjunta también. El actualizador del móvil
+   descarga el de su procesador; el universal es para las versiones anteriores, el
+   espejo y Dropbox (detalle en CLAUDE.md, «Un APK por procesador»).
 4. **`manifiesto`** compone `latest.json` con lo que hay publicado, lo sube, y publica el
    espejo en este repositorio.
 5. **`web`** no compila nada: la versión web la publica Vercel desde el mismo
@@ -434,7 +437,7 @@ web (Vercel) ── en paralelo, no espera a nadie
    existe el secreto opcional `VERCEL_DEPLOY_HOOK`, que lo pide.
 6. **`dropbox`** sobrescribe los tres archivos de los botones de la página, en este
    orden: **Android, Windows y Linux**. El APK va primero porque es el más pesado
-   (unos 65 MB frente a 4 del `.exe`), así que si algo falla por tamaño o por tiempo
+   (unos 45 MB el universal frente a 4 del `.exe`), así que si algo falla por tamaño o por tiempo
    de espera se sabe antes de haber sobrescrito los otros dos.
 
 **Lo primero que hace el trabajo de Windows es comprobar `RELEASES_TOKEN`**, antes de

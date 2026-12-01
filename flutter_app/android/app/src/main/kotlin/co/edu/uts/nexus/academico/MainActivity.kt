@@ -1,5 +1,6 @@
 package co.edu.uts.nexus.academico
 
+import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -19,6 +20,9 @@ class MainActivity : FlutterActivity() {
                         finishAndRemoveTask()
                         result.success(null)
                     }
+                    // Para elegir el APK de este procesador al actualizar: el
+                    // universal lleva el motor dos veces y pesa el doble.
+                    "abis" -> result.success(Build.SUPPORTED_ABIS.toList())
                     else -> result.notImplemented()
                 }
             }
