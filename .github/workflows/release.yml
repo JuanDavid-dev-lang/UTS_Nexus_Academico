@@ -572,17 +572,35 @@ jobs:
           flutter analyze
           flutter test
 
-      - name: Compilar el APK de release
-        working-directory: flutter_app
-        run: flutter build apk --release
-
-      - name: Renombrar el artefacto
+      # Tres APK y no uno. El universal lleva el motor de Flutter y la app
+      # compilada para arm y arm64, y un teléfono solo usa una de las dos: el de
+      # su procesador pesa la mitad, y es el que descarga el actualizador desde
+      # la 1.12.0 (`elegir_apk.dart`). x86_64 no va en ninguno: solo lo usan
+      # emuladores, y eran 23 MB de los 67 que pesaba el APK.
+      #
+      # `--target-platform` y no `--split-per-abi`: este último reescribe el
+      # versionCode por procesador (abi × 1000 + código), y un APK universal
+      # posterior —el de Dropbox, el que eligen las versiones anteriores— ya no
+      # podría instalarse encima. Así los tres llevan el mismo versionCode.
+      - name: Compilar los APK de release
         working-directory: flutter_app
         run: |
-          mv build/app/outputs/flutter-apk/app-release.apk \
-             "build/app/outputs/flutter-apk/uts-nexus-academico-${{ github.ref_name }}.apk"
+          set -euo pipefail
+          salida=build/app/outputs/flutter-apk
+          mkdir -p apks
+          flutter build apk --release --target-platform android-arm64
+          mv "$salida/app-release.apk" "apks/uts-nexus-academico-${{ github.ref_name }}_arm64-v8a.apk"
+          flutter build apk --release --target-platform android-arm
+          mv "$salida/app-release.apk" "apks/uts-nexus-academico-${{ github.ref_name }}_armeabi-v7a.apk"
+          flutter build apk --release --target-platform android-arm,android-arm64
+          mv "$salida/app-release.apk" "apks/uts-nexus-academico-${{ github.ref_name }}.apk"
+          ls -l apks
 
-      - name: Adjuntar el APK al release
+      # Las versiones instaladas hasta la 1.11.0 toman el primer asset que
+      # termina en `.apk`, y la API de GitHub los lista por nombre: el sufijo
+      # del procesador va tras `_` porque `.` ordena antes, así que el primero
+      # es siempre el universal y un teléfono de 32 bits no recibe el de 64.
+      - name: Adjuntar los APK al release
         uses: softprops/action-gh-release@v2
         with:
           # El mismo release que acaba de crear el trabajo de escritorio, en el
@@ -590,22 +608,23 @@ jobs:
           repository: ${{ env.REPO_RELEASES_OWNER }}/${{ env.REPO_RELEASES_NAME }}
           token: ${{ secrets.RELEASES_TOKEN }}
           tag_name: ${{ github.ref_name }}
-          files: flutter_app/build/app/outputs/flutter-apk/uts-nexus-academico-${{ github.ref_name }}.apk
+          files: flutter_app/apks/*.apk
 
-      # El APK también al espejo: el móvil de la 2.3.3 y anteriores lista los
+      # Solo el universal al espejo: el móvil de la 2.3.3 y anteriores lista los
       # assets por la API de este repositorio y busca el que termina en `.apk`.
       # Sin él encuentra la publicación pero no qué descargar.
       - name: Adjuntar el APK al espejo
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
-          files: flutter_app/build/app/outputs/flutter-apk/uts-nexus-academico-${{ github.ref_name }}.apk
+          files: flutter_app/apks/uts-nexus-academico-${{ github.ref_name }}.apk
 
       - name: Guardar el APK para el trabajo de Dropbox
         uses: actions/upload-artifact@v4
         with:
           name: instalador-android
-          path: flutter_app/build/app/outputs/flutter-apk/uts-nexus-academico-${{ github.ref_name }}.apk
+          # El universal: el enlace de la página no sabe qué teléfono lo pulsa.
+          path: flutter_app/apks/uts-nexus-academico-${{ github.ref_name }}.apk
           if-no-files-found: error
           retention-days: 1
 
@@ -783,7 +802,7 @@ jobs:
       # ── Orden: Android, Windows y Linux ────────────────────────────────
       #
       # El APK va primero porque es el que más gente descarga y el que más tarda
-      # en subir (unos 65 MB frente a 4 del .exe): si algo va a fallar por
+      # en subir (unos 45 MB frente a 4 del .exe): si algo va a fallar por
       # tamaño o por tiempo de espera, conviene saberlo antes de haber
       # sobrescrito los otros dos. Linux va al final por lo mismo al revés — la
       # AppImage son 79 MB y es el archivo más nuevo de los tres, así que es el

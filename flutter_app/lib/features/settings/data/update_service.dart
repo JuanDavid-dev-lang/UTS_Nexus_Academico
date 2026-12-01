@@ -7,6 +7,8 @@ import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'elegir_apk.dart';
+
 /// Repositorio público que publica los instaladores como assets de un Release.
 ///
 /// No es el del código, que es privado. Un updater tiene que poder leer el
@@ -88,16 +90,20 @@ String _porQueFallo(DioException error) {
 class UpdateService {
   final Dio _dio;
 
-  /// Canal de `MainActivity.kt` para quitar la tarea propia de recientes.
+  /// Canal de `MainActivity.kt`: quitar la tarea propia de recientes y leer
+  /// los procesadores del teléfono.
   static const _canalTarea = MethodChannel('uts.nexus/tarea');
 
   UpdateService({Dio? dio})
-      : _dio = dio ??
-            Dio(BaseOptions(
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
               connectTimeout: const Duration(seconds: 10),
               receiveTimeout: const Duration(seconds: 30),
               headers: {'Accept': 'application/vnd.github+json'},
-            ));
+            ),
+          );
 
   bool get isSupported => Platform.isAndroid;
 
@@ -142,10 +148,7 @@ class UpdateService {
     }
 
     final assets = (data['assets'] as List?) ?? const [];
-    final apk = assets.cast<Map?>().firstWhere(
-          (asset) => (asset?['name'] ?? '').toString().toLowerCase().endsWith('.apk'),
-          orElse: () => null,
-        );
+    final apk = elegirApk(assets, await _abisDelTelefono());
     if (apk == null) return null;
 
     return AppRelease(
@@ -155,6 +158,22 @@ class UpdateService {
       downloadUrl: (apk['browser_download_url'] ?? '').toString(),
       sizeBytes: (apk['size'] as num?)?.toInt() ?? 0,
     );
+  }
+
+  /// Procesadores del teléfono (`Build.SUPPORTED_ABIS`), del preferido al
+  /// último.
+  ///
+  /// Sin el canal —no debería pasar, va en el mismo APK— se devuelve una lista
+  /// vacía y [elegirApk] cae al universal, que instala en cualquier teléfono.
+  Future<List<String>> _abisDelTelefono() async {
+    try {
+      final abis = await _canalTarea.invokeListMethod<String>('abis');
+      return abis ?? const [];
+    } on PlatformException {
+      return const [];
+    } on MissingPluginException {
+      return const [];
+    }
   }
 
   /// Borra los APK que quedaron de actualizaciones anteriores.
