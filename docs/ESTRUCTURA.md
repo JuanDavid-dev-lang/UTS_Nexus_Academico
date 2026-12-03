@@ -191,7 +191,8 @@ ml_service/
 | Tipo | Documentos |
 |---|---|
 | Visión técnica | `DOCUMENTACION_TECNICA.md`, `ARQUITECTURA.md`, `ESTRUCTURA.md`, `HISTORIA.md` |
-| Uso | `COMO_ABRIR.md`, `FUNCIONAMIENTO.md` |
+| Uso e instalación | `GUIA_DE_INSTALACION.md`, `COMO_ABRIR.md`, `FUNCIONAMIENTO.md` |
+| Referencia | `API.md` |
 | Funcionalidad | `AGENDA_Y_NOTIFICACIONES.md`, `CIERRE_Y_ADMINISTRACION.md`, `UNIPLANNER.md`, `RUBRI.md`, `USO_Y_PRIVACIDAD.md`, `PARIDAD_CLIENTES.md` |
 | Operación | `PUBLICAR_VERSION.md`, `DESPLIEGUE_PRODUCCION.md` |
 | Auditorías | `AUDITORIA_SEGURIDAD.md`, `AUDITORIA_RENDIMIENTO.md`, `AUDITORIA_RECURSOS.md`, `REVISION_ESTRUCTURA.md` |

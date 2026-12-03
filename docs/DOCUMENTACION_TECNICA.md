@@ -10,6 +10,8 @@ sección enlaza al documento que la desarrolla.
 | Dónde está cada cosa en el repositorio | [`ESTRUCTURA.md`](ESTRUCTURA.md) |
 | Cómo se llegó hasta aquí | [`HISTORIA.md`](HISTORIA.md) |
 | Las reglas finas y sus razones | [`CLAUDE.md`](../CLAUDE.md) |
+| Cómo instalar y configurar | [`GUIA_DE_INSTALACION.md`](GUIA_DE_INSTALACION.md) |
+| Cada endpoint | [`API.md`](API.md) |
 | Cómo se usa | [`FUNCIONAMIENTO.md`](FUNCIONAMIENTO.md), [`COMO_ABRIR.md`](COMO_ABRIR.md) |
 
 ---
@@ -118,8 +120,8 @@ La lista completa está en `backend/src/models/` (33 modelos).
 
 ## 6. API
 
-- Base: `/api/v1`. Referencia interactiva siempre al día en Swagger
-  (`/docs`).
+- Base: `/api/v1`. Listado completo en [`API.md`](API.md); referencia
+  interactiva en Swagger (`/docs`).
 - Respuestas de error: `{ ok: false, codigo?, message }`. Códigos de negocio:
   `PERIODO_BLOQUEADO`, `CORTE_BLOQUEADO`, `DUPLICADO`, `SOLO_EN_APP`,
   `BASE_NO_DISPONIBLE`, `AVISO_PUBLICADO`, `NO_JUSTIFICABLE`.
