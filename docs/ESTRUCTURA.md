@@ -197,6 +197,7 @@ ml_service/
 | Operación | `PUBLICAR_VERSION.md`, `DESPLIEGUE_PRODUCCION.md` |
 | Auditorías | `AUDITORIA_SEGURIDAD.md`, `AUDITORIA_RENDIMIENTO.md`, `AUDITORIA_RECURSOS.md`, `REVISION_ESTRUCTURA.md` |
 | Histórico | `ARQUITECTURA_V2.md`, `REFACTOR.md` |
+| PDF | `pdf/`: los seis documentos técnicos (NEX-DOC-01 a 06) y el volumen completo (NEX-DOC-00), generados con `python tools/docs-a-pdf.py` |
 
 ---
 

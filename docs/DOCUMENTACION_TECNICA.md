@@ -12,6 +12,7 @@ sección enlaza al documento que la desarrolla.
 | Las reglas finas y sus razones | [`CLAUDE.md`](../CLAUDE.md) |
 | Cómo instalar y configurar | [`GUIA_DE_INSTALACION.md`](GUIA_DE_INSTALACION.md) |
 | Cada endpoint | [`API.md`](API.md) |
+| Todo en PDF | `docs/pdf/` (se regenera con `python tools/docs-a-pdf.py`) |
 | Cómo se usa | [`FUNCIONAMIENTO.md`](FUNCIONAMIENTO.md), [`COMO_ABRIR.md`](COMO_ABRIR.md) |
 
 ---
