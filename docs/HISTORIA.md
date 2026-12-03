@@ -5,6 +5,10 @@ cambiaron de forma y en qué orden aparecieron sus piezas. Las fechas salen del
 historial de git (`git log --reverse`); las razones, de los mensajes de commit y
 de los documentos históricos de `docs/`.
 
+> **Nota sobre el nombre.** La institución se llamaba *Unidades Tecnológicas de
+> Santander*; hoy es la **Universitaria Tecnológica de Santander** (misma sigla,
+> UTS). Los commits y documentos antiguos usan el nombre anterior.
+
 > Este documento cuenta el **porqué** y el **cuándo**. El **cómo está hoy** vive
 > en [`ARQUITECTURA.md`](ARQUITECTURA.md), [`ESTRUCTURA.md`](ESTRUCTURA.md) y
 > [`DOCUMENTACION_TECNICA.md`](DOCUMENTACION_TECNICA.md).

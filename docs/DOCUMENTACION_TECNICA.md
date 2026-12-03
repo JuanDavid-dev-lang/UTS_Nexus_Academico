@@ -18,7 +18,8 @@ sección enlaza al documento que la desarrolla.
 
 ## 1. Qué es
 
-Plataforma académica de las **Unidades Tecnológicas de Santander (UTS)** para
+Plataforma académica de la **Universitaria Tecnológica de Santander (UTS)** —antes Unidades Tecnológicas
+de Santander— para
 docentes, coordinación, secretaría y administración: notas, asistencia, riesgo
 académico, agenda, avisos y reportes oficiales. Un backend central, una base de
 datos y tres clientes —escritorio, web y móvil— que solo muestran lo que el
@@ -257,5 +258,5 @@ Pendientes de contingencia (respaldo de Atlas, rollback, CI incompleto):
 | **Bandeja / cola de envíos** | Escrituras guardadas en el equipo a la espera de servidor |
 | **Enlace** | Vínculo entre una cuenta de UniPlanner y un estudiante de Nexus |
 | **Rubri** | Mascota y asistente de la plataforma |
-| **Academusoft** | Sistema académico institucional de las UTS, del que se importan reportes |
+| **Academusoft** | Sistema académico institucional de la UTS, del que se importan reportes |
 | **Canal** | `app` o `web`, decidido por el servidor según el `Origin` |

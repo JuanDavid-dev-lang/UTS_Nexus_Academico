@@ -35,7 +35,7 @@ export function MarcaAcceso({ size = 40 }: { size?: number }) {
       <div className="flex min-w-0 flex-col">
         <span className="text-body font-semibold leading-tight">UTS Nexus Académico</span>
         <span className="text-caption leading-tight opacity-80">
-          Unidades Tecnológicas de Santander
+          Universitaria Tecnológica de Santander
         </span>
       </div>
     </div>

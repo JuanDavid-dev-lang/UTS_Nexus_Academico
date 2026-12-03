@@ -16,7 +16,7 @@ export function MarcoLayout({
             <Logo size={44} alt="" />
             <div className="flex flex-col">
               <span className="text-body font-bold leading-tight text-on-primary">UTS Nexus Académico</span>
-              <span className="text-caption text-on-primary/80">Unidades Tecnológicas de Santander</span>
+              <span className="text-caption text-on-primary/80">Universitaria Tecnológica de Santander</span>
             </div>
           </div>
 
@@ -46,7 +46,7 @@ export function MarcoLayout({
 
           <p className="relative flex items-center gap-2 text-caption text-on-primary/80">
             <ShieldCheck className="size-4 shrink-0" aria-hidden />
-            Unidades Tecnológicas de Santander · Bucaramanga
+            Universitaria Tecnológica de Santander · Bucaramanga
           </p>
         </aside>
       )}
