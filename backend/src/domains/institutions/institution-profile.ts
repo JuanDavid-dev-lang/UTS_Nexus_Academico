@@ -361,9 +361,10 @@ export function configuracionDesdeRubrica(): ConfiguracionAcademica {
 export const PERFILES_INICIALES: readonly PerfilInstitucional[] = [
   {
     institutionId: 'uts',
-    nombre: 'Unidades Tecnológicas de Santander',
+    nombre: 'Universitaria Tecnológica de Santander',
     sigla: 'UTS',
-    aliases: [],
+    // Su nombre anterior: un registro que lo escriba se vincula igual.
+    aliases: ['Unidades Tecnológicas de Santander'],
     activa: true,
     configuracionAcademica: configuracionDesdeRubrica(),
   },
@@ -407,7 +408,7 @@ function jaccard(a: string[], b: string[]): number {
   return comunes / (conjuntoA.size + conjuntoB.size - comunes);
 }
 
-/** Iniciales de las palabras con contenido: «Unidades Tecnológicas de Santander» → «uts». */
+/** Iniciales de las palabras con contenido: «Universitaria Tecnológica de Santander» → «uts». */
 function iniciales(nombre: string): string {
   return normalizarNombre(nombre)
     .split(' ')

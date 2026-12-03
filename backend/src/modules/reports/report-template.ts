@@ -53,7 +53,7 @@ const rutaDeLogo = z
 
 export const plantillaSchema = z.object({
   /** Nombre institucional bajo el título. OJO: "Universidad de Santander" es OTRA institución (UDES). */
-  institucion: z.string().trim().min(3).max(120).default('Unidades Tecnológicas de Santander'),
+  institucion: z.string().trim().min(3).max(120).default('Universitaria Tecnológica de Santander'),
   /** Sigla del recuadro del membrete cuando no hay logo. */
   sigla: z.string().trim().min(1).max(6).default('UTS'),
   /** Título por tipo de reporte; el que falte usa el título por defecto. */

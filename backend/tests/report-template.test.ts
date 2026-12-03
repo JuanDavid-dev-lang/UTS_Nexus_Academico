@@ -16,7 +16,7 @@ import { CATALOGOS } from '../src/modules/reports/report-columns.js';
 
 describe('plantillaSchema', () => {
   it('sin nada guardado produce los valores actuales de los reportes', () => {
-    expect(PLANTILLA_POR_DEFECTO.institucion).toBe('Unidades Tecnológicas de Santander');
+    expect(PLANTILLA_POR_DEFECTO.institucion).toBe('Universitaria Tecnológica de Santander');
     expect(PLANTILLA_POR_DEFECTO.sigla).toBe('UTS');
     expect(PLANTILLA_POR_DEFECTO.colores).toEqual({
       marca: VERDE_UTS,

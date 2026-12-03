@@ -1,5 +1,5 @@
 /**
- * Catálogo académico de las Unidades Tecnológicas de Santander.
+ * Catálogo académico de la Universitaria Tecnológica de Santander.
  *
  * Sedes, facultades, niveles y programas. Dato puro, sin I/O, para que el
  * backend valide contra él y los clientes construyan sus desplegables desde la

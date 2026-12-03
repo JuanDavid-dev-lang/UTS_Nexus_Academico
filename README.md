@@ -6,7 +6,7 @@
 
 ### Notas, asistencia y riesgo académico en una sola plataforma
 
-**Unidades Tecnológicas de Santander · Grupo CIAI**
+**Universitaria Tecnológica de Santander · Grupo CIAI**
 
 [![Versión](https://img.shields.io/github/v/release/JuanDavid-dev-lang/UTS_Nexus_Academico?label=versi%C3%B3n&color=0B5D3B)](https://github.com/JuanDavid-dev-lang/UTS_Nexus_Academico/releases/latest)
 [![Verificar](https://github.com/JuanDavid-dev-lang/UTS_Nexus_Academico/actions/workflows/verificar.yml/badge.svg)](https://github.com/JuanDavid-dev-lang/UTS_Nexus_Academico/actions/workflows/verificar.yml)
@@ -425,17 +425,17 @@ hagan opcional la revisión de una importación.
 ## Licencia
 
 **PolyForm Noncommercial 1.0.0** — ver [`LICENSE`](LICENSE). Los derechos son de
-las **Unidades Tecnológicas de Santander**; el desarrollo, del **Grupo CIAI**.
+la **Universitaria Tecnológica de Santander**; el desarrollo, del **Grupo CIAI**.
 
 - ✅ **Se permite** usar, copiar, modificar y redistribuir para fines **no
   comerciales**: docencia, estudio, investigación e instituciones educativas,
   públicas o sin ánimo de lucro.
 - ❌ **No se permite** venderlo, cobrar por él, ofrecerlo como servicio de pago ni
-  incorporarlo a un producto comercial sin autorización de las UTS.
+  incorporarlo a un producto comercial sin autorización de la UTS.
 - ℹ️ Es *source-available*, no código abierto según la OSI: restringe el uso
   comercial.
 
-Se entrega **sin garantía**. Los cálculos siguen el reglamento de las UTS, pero
+Se entrega **sin garantía**. Los cálculos siguen el reglamento de la UTS, pero
 la responsabilidad sobre las notas reportadas es de cada docente y de la
 institución.
 
@@ -445,7 +445,7 @@ institución.
 
 <img src="desktop/src-tauri/icons/128x128.png" alt="" width="48" />
 
-**Unidades Tecnológicas de Santander** · Bucaramanga, Colombia
+**Universitaria Tecnológica de Santander** · Bucaramanga, Colombia
 
 <sub>Un backend · una base de datos · tres clientes · las mismas cifras en todas partes</sub>
 
