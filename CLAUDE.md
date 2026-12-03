@@ -2099,6 +2099,10 @@ Los tres clientes se actualizan desde **GitHub Releases**; el proceso completo e
 
 ## Documentación de referencia
 
+- `docs/DOCUMENTACION_TECNICA.md` — referencia técnica de entrada: stack, roles, modelo de datos y colecciones, API, configuración, calidad y publicación.
+- `docs/ARQUITECTURA.md` — arquitectura vigente con diagramas (contexto, ciclo de una petición, clientes, sin conexión) y las decisiones con su alternativa descartada.
+- `docs/ESTRUCTURA.md` — mapa de carpetas del repositorio y tabla de «dónde va algo nuevo».
+- `docs/HISTORIA.md` — historia del proyecto por etapas y versiones, y las reglas que nacieron de un fallo concreto.
 - `docs/AGENDA_Y_NOTIFICACIONES.md` — agenda, recordatorios, push de Android, sincronización y qué hay que configurar.
 - `docs/CIERRE_Y_ADMINISTRACION.md` — cierre de periodos, auditoría, centro de salud, patrones de inasistencia, telemetría, historial, migración v3 y suite E2E.
 - `docs/PUBLICAR_VERSION.md` — publicar una versión, secretos de CI y manejo de las claves de firma.

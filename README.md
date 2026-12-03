@@ -329,12 +329,16 @@ UTS_Nexus_Academico/
 │   ├── README.md                  # Guía del cliente móvil
 │   └── pubspec.yaml
 │
-├── docs/
+├── docs/                          # Mapa completo en docs/ESTRUCTURA.md §6
+│   ├── DOCUMENTACION_TECNICA.md   # Referencia técnica de entrada
+│   ├── ARQUITECTURA.md            # Arquitectura vigente con diagramas
+│   ├── ESTRUCTURA.md              # Mapa de carpetas del repositorio
+│   ├── HISTORIA.md                # Historia del proyecto
 │   ├── COMO_ABRIR.md              # Cómo abrir cada aplicación, paso a paso
 │   ├── FUNCIONAMIENTO.md          # Guía de uso completa
 │   ├── AGENDA_Y_NOTIFICACIONES.md # Agenda, recordatorios y push
 │   ├── PUBLICAR_VERSION.md        # Publicar una versión y firmar
-│   ├── DESPLIEGUE_AWS.md          # Puesta en producción
+│   ├── DESPLIEGUE_PRODUCCION.md   # El servidor de producción
 │   ├── ARQUITECTURA_V2.md         # 📎 Histórico: decisión del escritorio v2
 │   └── REFACTOR.md                # 📎 Histórico: plan de migración original
 │
@@ -706,7 +710,7 @@ docker compose up -d --build
 > tocó `backend/`, las apps ya actualizadas pedirán rutas que el servidor
 > todavía no tiene.
 
-Detalle completo: [`docs/DESPLIEGUE_AWS.md`](docs/DESPLIEGUE_AWS.md).
+Detalle completo: [`docs/DESPLIEGUE_PRODUCCION.md`](docs/DESPLIEGUE_PRODUCCION.md).
 
 ---
 
@@ -1323,6 +1327,10 @@ docker compose up --build
 
 | Documento | Contenido |
 |-----------|-----------|
+| [`docs/DOCUMENTACION_TECNICA.md`](docs/DOCUMENTACION_TECNICA.md) | **Referencia técnica de entrada**: stack, roles, modelo de datos, API, configuración, calidad, publicación |
+| [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md) | Arquitectura vigente con diagramas: contexto, ciclo de una petición, clientes, sin conexión, decisiones |
+| [`docs/ESTRUCTURA.md`](docs/ESTRUCTURA.md) | Mapa de carpetas del repositorio y dónde va algo nuevo |
+| [`docs/HISTORIA.md`](docs/HISTORIA.md) | Historia del proyecto, de la v1 en Python a hoy, por etapas y versiones |
 | [`CLAUDE.md`](CLAUDE.md) | **Arquitectura vigente y reglas del proyecto**: el molde de un módulo, quién ve qué, rendimiento de los clientes, trampas conocidas |
 | [`DESIGN.md`](DESIGN.md) | Sistema de diseño: paleta, tipografía, componentes y accesibilidad |
 | [`desktop/README.md`](desktop/README.md) | Cliente de escritorio: requisitos, comandos, estructura |
@@ -1337,7 +1345,7 @@ docker compose up --build
 | [`docs/CIERRE_Y_ADMINISTRACION.md`](docs/CIERRE_Y_ADMINISTRACION.md) | Cierre de periodos, auditoría, centro de salud, patrones de inasistencia, telemetría, historial, migración v3 y suite E2E |
 | [`docs/RUBRI.md`](docs/RUBRI.md) | Arquitectura segura, clasificador NLP, métricas, privacidad y sprites de Rubri |
 | [`docs/PUBLICAR_VERSION.md`](docs/PUBLICAR_VERSION.md) | Publicar una versión, secretos de CI y claves de firma |
-| [`docs/DESPLIEGUE_AWS.md`](docs/DESPLIEGUE_AWS.md) | Puesta en producción con Docker y Caddy |
+| [`docs/DESPLIEGUE_PRODUCCION.md`](docs/DESPLIEGUE_PRODUCCION.md) | El servidor de producción, cómo se despliega y qué lleva su `.env` |
 | [`docs/UNIPLANNER.md`](docs/UNIPLANNER.md) | Puente con la app del estudiante: qué se le puede mandar, el semáforo y qué no cierra |
 
 **Auditorías** — qué falló, cómo se corrigió y por qué existe cada defensa
