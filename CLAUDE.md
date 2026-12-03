@@ -2105,6 +2105,7 @@ Los tres clientes se actualizan desde **GitHub Releases**; el proceso completo e
 - `docs/HISTORIA.md` — historia del proyecto por etapas y versiones, y las reglas que nacieron de un fallo concreto.
 - `docs/GUIA_DE_INSTALACION.md` — instalar (usar, desarrollar, servidor propio), variables de entorno, cuentas de demo, comandos y solución de problemas. Salió del README, que ahora es una portada.
 - `docs/API.md` — referencia rápida de endpoints, WebSocket, reportes, riesgo y Rubri. También salió del README.
+- `docs/pdf/` — esos seis documentos en PDF institucional (portada, código NEX-DOC-0X, ficha, pie paginado) y el volumen completo. **Se regeneran con `python tools/docs-a-pdf.py`** (Edge o Chrome, `markdown`, `pypdf`, `reportlab`; red para Mermaid) cada vez que cambie uno de los seis: un PDF viejo se lee con la misma confianza que uno nuevo.
 - `docs/AGENDA_Y_NOTIFICACIONES.md` — agenda, recordatorios, push de Android, sincronización y qué hay que configurar.
 - `docs/CIERRE_Y_ADMINISTRACION.md` — cierre de periodos, auditoría, centro de salud, patrones de inasistencia, telemetría, historial, migración v3 y suite E2E.
 - `docs/PUBLICAR_VERSION.md` — publicar una versión, secretos de CI y manejo de las claves de firma.

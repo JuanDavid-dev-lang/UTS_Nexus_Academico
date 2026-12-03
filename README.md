@@ -374,6 +374,7 @@ quitar una comprobación que parezca redundante.
 - [Guía de instalación](docs/GUIA_DE_INSTALACION.md) — instalar y configurar
 - [API](docs/API.md) — endpoints, WebSocket y cálculos
 - [Cómo abrir cada app](docs/COMO_ABRIR.md) · [Funcionamiento](docs/FUNCIONAMIENTO.md)
+- 📄 [**Todo en PDF**](docs/pdf/NEX-DOC-00_Documentacion_completa.pdf) — volumen institucional de 55 páginas ([uno por documento](docs/pdf/))
 
 **🛠️ Para el código**
 - [`CLAUDE.md`](CLAUDE.md) — reglas vigentes y trampas conocidas
