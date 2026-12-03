@@ -15,7 +15,7 @@ Plataforma académica de las Unidades Tecnológicas de Santander (UTS): notas, a
 npm run dev              # tsx watch, puerto 4000
 npm run build            # tsc
 npm start                # servidor compilado
-npm run seed             # sembrar/resetear datos de demo (credenciales demo en README)
+npm run seed             # sembrar/resetear datos de demo (credenciales demo en docs/GUIA_DE_INSTALACION.md)
 npm run smoke            # smoke test — requiere el servidor arriba y sembrado
 npm run test:e2e         # suite E2E completa sobre una base aislada (mongod local)
 npm run test:e2e:qr      # asistencia por QR: servicio real + mongod local + Firestore simulado
@@ -2099,6 +2099,12 @@ Los tres clientes se actualizan desde **GitHub Releases**; el proceso completo e
 
 ## Documentación de referencia
 
+- `docs/DOCUMENTACION_TECNICA.md` — referencia técnica de entrada: stack, roles, modelo de datos y colecciones, API, configuración, calidad y publicación.
+- `docs/ARQUITECTURA.md` — arquitectura vigente con diagramas (contexto, ciclo de una petición, clientes, sin conexión) y las decisiones con su alternativa descartada.
+- `docs/ESTRUCTURA.md` — mapa de carpetas del repositorio y tabla de «dónde va algo nuevo».
+- `docs/HISTORIA.md` — historia del proyecto por etapas y versiones, y las reglas que nacieron de un fallo concreto.
+- `docs/GUIA_DE_INSTALACION.md` — instalar (usar, desarrollar, servidor propio), variables de entorno, cuentas de demo, comandos y solución de problemas. Salió del README, que ahora es una portada.
+- `docs/API.md` — referencia rápida de endpoints, WebSocket, reportes, riesgo y Rubri. También salió del README.
 - `docs/AGENDA_Y_NOTIFICACIONES.md` — agenda, recordatorios, push de Android, sincronización y qué hay que configurar.
 - `docs/CIERRE_Y_ADMINISTRACION.md` — cierre de periodos, auditoría, centro de salud, patrones de inasistencia, telemetría, historial, migración v3 y suite E2E.
 - `docs/PUBLICAR_VERSION.md` — publicar una versión, secretos de CI y manejo de las claves de firma.
