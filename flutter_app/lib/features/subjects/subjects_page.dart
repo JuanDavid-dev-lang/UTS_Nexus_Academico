@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../core/data/models.dart';
 import '../../core/auth/auth_controller.dart';
@@ -13,6 +12,7 @@ import '../../core/widgets/period_selector.dart';
 import '../../core/widgets/rubri.dart';
 import '../../core/widgets/session_menu.dart';
 import '../../core/widgets/ui_kit.dart';
+import 'panel_de_materia.dart';
 
 /// Listado de materias — punto de entrada a los estudiantes.
 ///
@@ -204,14 +204,14 @@ class _FilaMateria extends ConsumerWidget {
           '${subject.credits} créditos',
           subject.period,
         ],
-        onTap: () => context.go('/subjects/${subject.id}'),
+        onTap: () => mostrarPanelDeMateria(context, subject),
       ),
       // Un fallo al contar no debe ocultar la materia.
       error: (_, __) => AcademicRow(
         titulo: subject.name,
         avatar: InitialsAvatar(subject.name, cuadrado: true),
         metadatos: [subject.code, 'sin cifras disponibles'],
-        onTap: () => context.go('/subjects/${subject.id}'),
+        onTap: () => mostrarPanelDeMateria(context, subject),
       ),
       data: (data) => AcademicRow(
         titulo: subject.name,
@@ -238,7 +238,7 @@ class _FilaMateria extends ConsumerWidget {
             ? StatusPill.warning('${data.atRisk} riesgo')
             : null,
         acento: data.atRisk > 0 ? SemanticKind.warning : null,
-        onTap: () => context.go('/subjects/${subject.id}'),
+        onTap: () => mostrarPanelDeMateria(context, subject),
       ),
     );
   }

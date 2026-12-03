@@ -39,6 +39,24 @@ class _GradesPageState extends ConsumerState<GradesPage> {
   String? _subjectId;
   String _query = '';
 
+  /// Toma la materia que pidió la hoja de Materias, si es para esta pantalla.
+  void _tomarMateriaPedida(({String destino, String materia})? pedida) {
+    if (pedida == null || pedida.destino != '/grades') return;
+    _subjectId = pedida.materia;
+    // Se suelta después del fotograma: un provider no se cambia en `build`.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(materiaPedidaProvider.notifier).state = null;
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    // La primera vez que se entra a la rama la pantalla nace con la petición
+    // ya hecha; las siguientes la reciben por `ref.listen`.
+    _tomarMateriaPedida(ref.read(materiaPedidaProvider));
+  }
+
   /// Abre el menú completo del estudiante: desglose por componente con
   /// registro en línea. Si aún no tiene notas, con la estructura vacía.
   void _abrirDesglose({
@@ -132,6 +150,10 @@ class _GradesPageState extends ConsumerState<GradesPage> {
   @override
   Widget build(BuildContext context) {
     final subjects = ref.watch(periodSubjectsProvider);
+    ref.listen(
+      materiaPedidaProvider,
+      (_, pedida) => setState(() => _tomarMateriaPedida(pedida)),
+    );
     final rows = ref.watch(consolidatedProvider(_subjectId));
     final muted = context.palette.muted;
     // Quién tiene notas sin enviar: su fila lo dice, porque el promedio que se

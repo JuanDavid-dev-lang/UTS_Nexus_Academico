@@ -317,6 +317,24 @@ El mismo patrón en reportes: `filtrosDeConsulta()` fuerza el `teacherId` del do
   El móvil mandaba la lista de *todos* los estudiantes del docente, y cada uno
   quedaba con asistencia en una materia que no cursa.
 
+### Panel de una materia (Materias)
+
+Tocar una materia abre **todo lo que se hace con ella** en una ventana:
+`components/panel-de-materia.tsx` en el escritorio (diálogo ancho) y
+`features/subjects/panel_de_materia.dart` en el móvil (hoja inferior). Las
+cifras (estudiantes, grupos, promedio, aprobados, reprobados) son las del
+`resumen` del consolidado: aquí no se calcula nada. Solo se ofrece lo que el rol
+puede usar y, en la web, lo que la web tiene (`can` + `rutaEnWeb`).
+
+- **Pasar lista y Notas abren con la materia y el periodo ya elegidos.** En el
+  escritorio, por la URL (`?materia=&periodo=`), que las dos pantallas leen al
+  montarse. En el móvil las pantallas viven en su rama del `indexedStack` y no
+  se reconstruyen al entrar, así que la petición va por `materiaPedidaProvider`
+  con su `destino`: con las dos ramas vivas, cada pantalla toma solo la suya y
+  la suelta.
+- El móvil no tiene exportar, editar ni eliminar en la hoja; exportar está en
+  Reportes.
+
 ### Alcance de estudiantes
 - `GET /students` acepta `subjectId`, `groupId`, `period` y `q`. Para un docente los filtros se **intersectan** con su alcance, no lo reemplazan: pedir una materia ajena devuelve lista vacía, nunca los datos de otro.
 - `GET /students/search` es el directorio global (identidad mínima: cédula, nombre, programa) y existe para poder matricular a alguien que aún no es tuyo. Exige 3 caracteres y tope de 50. **No devuelve notas, asistencia ni riesgo** — si algún día hace falta más campo, revisa primero si no estás filtrando el expediente de un estudiante ajeno.

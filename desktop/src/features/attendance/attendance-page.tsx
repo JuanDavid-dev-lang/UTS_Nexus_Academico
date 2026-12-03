@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { CalendarCheck, Camera, Check, QrCode, Send } from 'lucide-react';
 import {
   Badge,
@@ -53,8 +54,10 @@ import {
  * already made - the v1 flow required a separate save step per student.
  */
 export default function AttendancePage() {
-  const [period, setPeriod] = usePeriodoSeleccionado();
-  const [subjectId, setSubjectId] = useState('');
+  // El menú de una materia (Materias) llega con ?materia=&periodo= ya elegidos.
+  const [parametros] = useSearchParams();
+  const [period, setPeriod] = usePeriodoSeleccionado(parametros.get('periodo'));
+  const [subjectId, setSubjectId] = useState(() => parametros.get('materia') ?? '');
   /** El grupo que eligió el docente. Vacío = ninguno elegido todavía. */
   const [groupId, setGroupId] = useState('');
   const [date, setDate] = useState(toIsoDate());

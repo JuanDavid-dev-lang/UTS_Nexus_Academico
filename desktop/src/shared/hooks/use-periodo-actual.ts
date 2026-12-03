@@ -32,9 +32,14 @@ export function usePeriodoActual(): string {
  * servidor cuando su respuesta llega —o cambia— **mientras la persona no haya
  * elegido otro a mano**. Guardar solo la elección y derivar el resto evita el
  * efecto que copiaría la respuesta al estado y pisaría lo que ya se eligió.
+ *
+ * `inicial` cuenta como una elección hecha: es el periodo con el que otra
+ * pantalla manda a esta (el menú de una materia lo pasa en `?periodo=`).
  */
-export function usePeriodoSeleccionado(): [string, (periodo: string) => void] {
+export function usePeriodoSeleccionado(
+  inicial: string | null = null,
+): [string, (periodo: string) => void] {
   const vigente = usePeriodoActual();
-  const [elegido, setElegido] = useState<string | null>(null);
+  const [elegido, setElegido] = useState<string | null>(inicial);
   return [elegido ?? vigente, setElegido];
 }

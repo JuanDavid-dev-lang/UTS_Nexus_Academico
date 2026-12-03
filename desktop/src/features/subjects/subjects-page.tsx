@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Pencil, Plus, Search, Trash2, Users } from 'lucide-react';
+import { ChevronRight, Plus, Search } from 'lucide-react';
 import {
   Badge,
   Button,
@@ -18,7 +18,6 @@ import {
   PageContainer,
   PageHeader,
   SkeletonList,
-  Tooltip,
 } from '@/shared/ui';
 import {
   useCreateGroup,
@@ -34,6 +33,7 @@ import { opcionesDePeriodo, contar } from '@/shared/lib/format';
 import { usePeriodoActual } from '@/shared/hooks/use-periodo-actual';
 import { subjectInputSchema, type Subject, type SubjectInput } from '@/domain/schemas/academic';
 import { RosterImportDialog } from './components/roster-import-dialog';
+import { PanelDeMateria } from './components/panel-de-materia';
 
 /** Formulario vacío; el periodo lo pone el vigente del servidor al abrirlo. */
 const EMPTY: SubjectInput = { name: '', code: '', period: '', credits: 3 };
@@ -47,6 +47,7 @@ export default function SubjectsPage() {
   const [editing, setEditing] = useState<Subject | null>(null);
   const [deleting, setDeleting] = useState<Subject | null>(null);
   const [rosterFor, setRosterFor] = useState<Subject | null>(null);
+  const [panelDe, setPanelDe] = useState<Subject | null>(null);
   const [values, setValues] = useState<SubjectInput>(EMPTY);
   const [errors, setErrors] = useState<Partial<Record<keyof SubjectInput | 'grupo', string>>>({});
   /** El primer grupo, al crear: la etiqueta de la universidad (A194). */
@@ -56,7 +57,6 @@ export default function SubjectsPage() {
   const periodoVigente = usePeriodoActual();
   const role = useUserRole();
   const canWrite = can(role, 'subjects.write');
-  const canDelete = can(role, 'subjects.delete');
 
   const subjects = useSubjects();
   const createSubject = useCreateSubject();
@@ -226,15 +226,18 @@ export default function SubjectsPage() {
 
             <div className="grid gap-3 @2xl:grid-cols-2 @5xl:grid-cols-3">
               {items.map((subject, index) => (
-                <motion.article
+                <motion.button
                   key={subject._id}
+                  type="button"
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   transition={{ duration: 0.16, delay: Math.min(index * 0.02, 0.12) }}
-                  className="surface-card group flex items-start gap-3 p-4 transition-colors hover:border-border-strong"
+                  onClick={() => setPanelDe(subject)}
+                  aria-label={`Abrir ${subject.name}`}
+                  className="surface-card group flex w-full items-start gap-3 p-4 text-left transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                  {/* Sin icono en un cuadrado de color: el código de la
-                      materia es lo que la identifica, y va primero. */}
+                  {/* Toda la tarjeta abre el panel de la materia, con sus
+                      cifras y todas sus herramientas. */}
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <p className="truncate text-caption font-semibold text-primary">
                       {subject.code}
@@ -242,60 +245,27 @@ export default function SubjectsPage() {
                     </p>
                     <h4 className="truncate text-body font-semibold text-text">{subject.name}</h4>
                   </div>
-
-                  {/* Siempre a la vista, más tenues sin el ratón encima: ocultos
-                      del todo ocupaban igual su sitio —cortando el nombre de la
-                      materia— sin que se supiera que estaban ahí. */}
-                  <div className="flex shrink-0 gap-0.5 opacity-60 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
-                    {canWrite ? (
-                      <Tooltip content="Estudiantes de la materia">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Estudiantes de ${subject.name}`}
-                          onClick={() => setRosterFor(subject)}
-                        >
-                          <Users aria-hidden />
-                        </Button>
-                      </Tooltip>
-                    ) : null}
-                    {canWrite ? (
-                      <Tooltip content="Editar">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          aria-label={`Editar ${subject.name}`}
-                          onClick={() => {
-                            setEditing(subject);
-                            setFormOpen(true);
-                          }}
-                        >
-                          <Pencil aria-hidden />
-                        </Button>
-                      </Tooltip>
-                    ) : null}
-                    {canDelete ? (
-                      <Tooltip content="Eliminar">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          // Rojo solo al apuntarlo: en reposo, una papelera roja en cada
-                          // tarjeta era lo más llamativo de la pantalla.
-                          className="text-muted hover:text-danger focus-visible:text-danger"
-                          aria-label={`Eliminar ${subject.name}`}
-                          onClick={() => setDeleting(subject)}
-                        >
-                          <Trash2 aria-hidden />
-                        </Button>
-                      </Tooltip>
-                    ) : null}
-                  </div>
-                </motion.article>
+                  <ChevronRight
+                    className="mt-0.5 size-5 shrink-0 text-muted transition-transform group-hover:translate-x-0.5 group-hover:text-text"
+                    aria-hidden
+                  />
+                </motion.button>
               ))}
             </div>
           </section>
         ))
       )}
+
+      <PanelDeMateria
+        subject={panelDe}
+        onClose={() => setPanelDe(null)}
+        onEstudiantes={setRosterFor}
+        onEditar={(subject) => {
+          setEditing(subject);
+          setFormOpen(true);
+        }}
+        onEliminar={setDeleting}
+      />
 
       {rosterFor ? (
         <RosterImportDialog

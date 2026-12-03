@@ -104,9 +104,25 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
   /// servidor en vez de conservar el que tenían marcado.
   int _generacion = 0;
 
+  /// Toma la materia que pidió la hoja de Materias, si es para esta pantalla.
+  /// Devuelve si la tomó, para recargar la lista.
+  bool _tomarMateriaPedida(({String destino, String materia})? pedida) {
+    if (pedida == null || pedida.destino != '/attendance') return false;
+    _subjectId = pedida.materia;
+    _groupId = null;
+    // Se suelta después del fotograma: un provider no se cambia en `build`.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(materiaPedidaProvider.notifier).state = null;
+    });
+    return true;
+  }
+
   @override
   void initState() {
     super.initState();
+    // La primera vez que se entra a la rama la pantalla nace con la petición
+    // ya hecha; las siguientes la reciben por `ref.listen` en `build`.
+    _tomarMateriaPedida(ref.read(materiaPedidaProvider));
     _load();
     // Cuando la bandeja logra enviar algo, lo que se ve se vuelve a leer del
     // servidor para dejar de marcarlo como pendiente.
@@ -460,6 +476,9 @@ class _AttendancePageState extends ConsumerState<AttendancePage> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(materiaPedidaProvider, (_, pedida) {
+      if (_tomarMateriaPedida(pedida)) unawaited(_load());
+    });
     final filtrados = _filtrados;
     final periodoAbierto = ref.watch(periodoActivoAbiertoProvider);
     // Solo quien dicta la clase (o ADMIN) guarda asistencia: coordinación y

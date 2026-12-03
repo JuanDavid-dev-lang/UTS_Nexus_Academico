@@ -19,6 +19,8 @@ type Props = {
   groupId?: string | undefined;
   /** Código de la materia, para el nombre del archivo. */
   subjectCode?: string | undefined;
+  /** Texto del botón; por defecto «Exportar». */
+  etiqueta?: string | undefined;
 };
 
 const FORMATOS: { format: ReportFormat; label: string; ext: string; Icono: typeof FileText }[] = [
@@ -39,7 +41,7 @@ const itemClass = cn(
  * única forma de exportar: Reportes está en la aplicación, y los exportes de
  * notas y asistencia son lo único de ese módulo que la web deja pasar.
  */
-export function ExportButton({ kind, period, subjectId, groupId, subjectCode }: Props) {
+export function ExportButton({ kind, period, subjectId, groupId, subjectCode, etiqueta = 'Exportar' }: Props) {
   const descarga = useMutation({
     mutationFn: async ({ format, ext }: { format: ReportFormat; ext: string }) => {
       const blob = await reportRepository.download(format, kind, { period, subjectId, groupId });
@@ -77,7 +79,7 @@ export function ExportButton({ kind, period, subjectId, groupId, subjectCode }: 
           title={enLinea ? undefined : TEXTO_SIN_CONEXION}
         >
           <Download aria-hidden />
-          Exportar
+          {etiqueta}
           <ChevronDown aria-hidden />
         </Button>
       </DropdownMenu.Trigger>

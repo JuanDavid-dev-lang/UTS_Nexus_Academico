@@ -51,6 +51,16 @@ final periodoVigenteProvider = FutureProvider<String?>((ref) async {
 /// eligió ninguno y se sigue al servidor.
 final periodoElegidoProvider = StateProvider<String?>((ref) => null);
 
+/// Materia que otra pantalla pide abrir en Notas o Asistencia (la hoja de una
+/// materia, en Materias). Esas pantallas viven en su rama del `indexedStack` y
+/// no se reconstruyen al entrar, así que escuchan esto en vez de leer un
+/// parámetro de la ruta; al aplicarla la devuelven a `null`.
+///
+/// `destino` es la ruta (`/grades`, `/attendance`): con las dos ramas vivas,
+/// cada pantalla toma solo la petición que es para ella.
+final materiaPedidaProvider =
+    StateProvider<({String destino, String materia})?>((ref) => null);
+
 /// Periodo académico activo. Lo comparten notas, asistencia y reportes: cambiar
 /// de semestre en una pantalla lo cambia en todas, que es lo que un docente
 /// espera.

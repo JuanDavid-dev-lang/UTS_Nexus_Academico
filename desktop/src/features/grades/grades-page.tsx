@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   CalendarRange,
   CheckCircle2,
@@ -52,8 +53,10 @@ import { filasDePlanilla } from '@/domain/grades/planilla';
  */
 
 export default function GradesPage() {
-  const [period, setPeriod] = usePeriodoSeleccionado();
-  const [subjectId, setSubjectId] = useState('');
+  // El menú de una materia (Materias) llega con ?materia=&periodo= ya elegidos.
+  const [parametros] = useSearchParams();
+  const [period, setPeriod] = usePeriodoSeleccionado(parametros.get('periodo'));
+  const [subjectId, setSubjectId] = useState(() => parametros.get('materia') ?? '');
   const [importOpen, setImportOpen] = useState(false);
   const enLinea = useEnLinea();
   const [plantillasOpen, setPlantillasOpen] = useState(false);
